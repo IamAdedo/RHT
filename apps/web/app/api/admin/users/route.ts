@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { headers } from 'next/headers';
+import { desc, eq } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { getDb } from '@riva/db';
 import { user } from '@riva/db/schema';
-import { eq } from 'drizzle-orm';
 
 /**
  * Staff user-management API — role and active-status administration.
@@ -41,8 +41,29 @@ async function requireSuperAdmin() {
   return { ok: true as const, userId: session.user.id };
 }
 
-export async function POST(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+/** GET /api/admin/users  super_admin: list staff/customer accounts */
+export async function GET() {
+  const access = await requireSuperAdmin();
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error }, { status: access.status });
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+    })
+    .from(user)
+    .orderBy(desc(user.createdAt));
+
+  return NextResponse.json(rows);
+}
+
+export async function POST(request: NextRequest) {  const auth = await requireSuperAdmin();
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }

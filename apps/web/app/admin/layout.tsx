@@ -6,7 +6,7 @@ import { auth } from '@/lib/auth';
 import { getDb } from '@riva/db';
 import { user } from '@riva/db/schema';
 import { eq } from 'drizzle-orm';
-import AdminNav from './AdminNav';
+import AdminNav, { type StaffRole } from './AdminNav';
 
 export const metadata: Metadata = {
   title: 'Staff Admin',
@@ -34,7 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/');
   }
 
-  const role = dbUser.role as 'super_admin' | 'admin' | 'sales_manager' | 'repair_tech' | 'solar_manager';
+  const role = dbUser.role as StaffRole;
   const roleLabel = role.replace(/_/g, ' ').toUpperCase();
 
   return (

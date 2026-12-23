@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Sun, ClipboardList, CheckCircle2, RefreshCw, Eye, Calendar, PlusCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Sun, ClipboardList, CheckCircle2, RefreshCw, Eye, Calendar, PlusCircle, Search } from 'lucide-react';
+import StatCards from '@/components/admin/StatCards';
 
 interface SolarProject {
   id: string;
@@ -63,6 +64,7 @@ const MOCK_SOLAR_PROJECTS: SolarProject[] = [
 export default function AdminSolar() {
   const [projects, setProjects] = useState<SolarProject[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   // Status Change Dialog State
   const [selectedProject, setSelectedProject] = useState<SolarProject | null>(null);
@@ -139,20 +141,58 @@ export default function AdminSolar() {
     return status.replace(/_/g, ' ').toUpperCase();
   };
 
+  const stats = useMemo(() => {
+    const leads = projects.filter((p) => p.current_status === 'lead_received').length;
+    const surveys = projects.filter((p) => p.current_status === 'site_survey_scheduled').length;
+    const commissioned = projects.filter((p) => p.current_status === 'commissioned').length;
+    return { leads, surveys, commissioned };
+  }, [projects]);
+
+  const visibleProjects = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter((p) =>
+      [p.project_number, p.property_type, p.recommended_kva, p.guest_info?.name, p.guest_info?.phone, p.guest_info?.email]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [projects, search]);
+
   return (
     <div className="space-y-6">
+      <StatCards
+        items={[
+          { label: 'Solar Leads', value: String(projects.length), hint: `${stats.leads} new`, icon: Sun, tone: 'text-amber-400' },
+          { label: 'Surveys Scheduled', value: String(stats.surveys), hint: 'site visits pending', icon: Calendar, tone: 'text-blue-400' },
+          { label: 'Commissioned', value: String(stats.commissioned), hint: 'installed & live', icon: CheckCircle2, tone: 'text-emerald-400' },
+          { label: 'Pipeline Value', value: `${projects.filter((p) => p.recommended_kva).length} sized`, hint: 'projects with capacity', icon: ClipboardList, tone: 'text-indigo-400' },
+        ]}
+      />
+
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <h3 className="font-bold text-base text-slate-200 flex items-center gap-1.5">
           <Sun className="w-5 h-5 text-amber-400" />
           Solar Engineering lead Pipeline
         </h3>
-        <button
-          onClick={loadProjects}
-          className="p-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-400 rounded-lg"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search leads..."
+              className="text-xs bg-slate-950 border border-slate-800 rounded-lg py-2 pl-8 pr-3 text-slate-200 focus:outline-none focus:border-amber-500 w-44"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+          </div>
+          <button
+            onClick={loadProjects}
+            className="p-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-400 rounded-lg"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Leads list */}
@@ -176,7 +216,7 @@ export default function AdminSolar() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-850 text-slate-300">
-                {projects.map((project) => (
+                {visibleProjects.map((project) => (
                   <tr key={project.id} className="hover:bg-slate-900/30 transition-colors">
                     <td className="p-4 font-mono font-bold text-slate-250">
                       {project.project_number}

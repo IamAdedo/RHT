@@ -70,8 +70,7 @@ export async function POST(req: NextRequest) {
 }
 
 /** PATCH /api/products  staff: update stock / active flag / details */
-export async function PATCH(req: NextRequest) {
-  try {
+export async function PATCH(req: NextRequest) {  try {
     await requireStaff(['super_admin', 'sales_manager']);
     const body = await req.json();
     if (!body.id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
@@ -96,6 +95,26 @@ export async function PATCH(req: NextRequest) {
     if (!row) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
 
     return NextResponse.json(serializeProduct(row));
+  } catch (err) {
+    return apiError(err);
+  }
+}
+
+/** DELETE /api/products?id=...  staff: remove a catalog listing */
+export async function DELETE(req: NextRequest) {
+  try {
+    await requireStaff(['super_admin', 'sales_manager']);
+    const id = req.nextUrl.searchParams.get('id');
+    if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
+
+    const db = getDb();
+    const deleted = await db
+      .delete(products)
+      .where(eq(products.id, id))
+      .returning({ id: products.id });
+
+    if (deleted.length === 0) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    return NextResponse.json({ success: true });
   } catch (err) {
     return apiError(err);
   }

@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { BarChart3, Package, Layers, Wrench, Sun, Users, type LucideIcon } from 'lucide-react';
 
 /** Staff roles that may reach the admin console (customers are excluded). */
-export type StaffRole = 'super_admin' | 'admin' | 'sales_manager' | 'repair_tech' | 'solar_manager';
+export type StaffRole = 'super_admin' | 'sales_manager' | 'repair_tech' | 'solar_manager';
 
 interface AdminSection {
   href: string;
@@ -16,16 +16,16 @@ interface AdminSection {
 
 /**
  * Single source of truth for admin navigation AND section access.
- * `admin` mirrors `super_admin` for everything operational; only `super_admin`
- * sees Users (staff management). The server layout guarantees staff-only entry;
- * RLS is the real data guard — this list only controls what's shown.
+ * `super_admin` holds every privilege (sales, repairs, solar, users); the
+ * other staff roles only see their own sections. The server layout guarantees
+ * staff-only entry and each API route re-checks the role.
  */
 export const ADMIN_SECTIONS: AdminSection[] = [
-  { href: '/admin/dashboard', name: 'Dashboard', icon: BarChart3, roles: ['super_admin', 'admin', 'sales_manager'] },
-  { href: '/admin/inventory', name: 'Inventory', icon: Package, roles: ['super_admin', 'admin', 'sales_manager'] },
-  { href: '/admin/categories', name: 'Categories', icon: Layers, roles: ['super_admin', 'admin'] },
-  { href: '/admin/repairs', name: 'Repairs', icon: Wrench, roles: ['super_admin', 'admin', 'repair_tech'] },
-  { href: '/admin/solar', name: 'Solar', icon: Sun, roles: ['super_admin', 'admin', 'solar_manager'] },
+  { href: '/admin/dashboard', name: 'Dashboard', icon: BarChart3, roles: ['super_admin', 'sales_manager'] },
+  { href: '/admin/inventory', name: 'Inventory', icon: Package, roles: ['super_admin', 'sales_manager'] },
+  { href: '/admin/categories', name: 'Categories', icon: Layers, roles: ['super_admin', 'sales_manager'] },
+  { href: '/admin/repairs', name: 'Repairs', icon: Wrench, roles: ['super_admin', 'repair_tech'] },
+  { href: '/admin/solar', name: 'Solar', icon: Sun, roles: ['super_admin', 'solar_manager'] },
   { href: '/admin/users', name: 'Users', icon: Users, roles: ['super_admin'] },
 ];
 

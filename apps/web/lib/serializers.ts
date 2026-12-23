@@ -22,6 +22,15 @@ type Solar = InferSelectModel<typeof solarProjects>;
 type AuditLog = InferSelectModel<typeof statusAuditLogs>;
 type Address = InferSelectModel<typeof addresses>;
 
+/** Shape stored in the jsonb `guest_info` column of orders. */
+export interface OrderGuestInfo {
+  name?: string;
+  email?: string;
+  phone?: string;
+  delivery_address?: string;
+  items?: Array<{ id?: string; title?: string; price?: number; quantity?: number }>;
+}
+
 export function serializeProduct(p: Product) {
   return {
     id: p.id,
@@ -44,7 +53,7 @@ export function serializeOrder(o: Order) {
     id: o.id,
     tracking_number: o.trackingNumber,
     customer_id: o.customerId,
-    guest_info: o.guestInfo,
+    guest_info: o.guestInfo as OrderGuestInfo | null,
     total_amount: Number(o.totalAmount),
     payment_gateway: o.paymentGateway,
     payment_reference: o.paymentReference,

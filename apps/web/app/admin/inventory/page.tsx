@@ -1,11 +1,30 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Plus, Package, Edit3, Trash2, CheckCircle2, XCircle, RefreshCw, Layers } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  Package,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  Search,
+  X,
+  Check,
+  Boxes,
+  AlertTriangle,
+} from 'lucide-react';
 import ConditionBadge, { ConditionType } from '@/components/ConditionBadge';
 import { Product } from '@/components/ProductCard';
+import StatCards from '@/components/admin/StatCards';
 
-const INITIAL_MOCK_INVENTORY: Product[] = [
+interface AdminProduct extends Product {
+  is_active?: boolean;
+  testing_checklist?: Record<string, string> | null;
+}
+
+const INITIAL_MOCK_INVENTORY: AdminProduct[] = [
   {
     id: 'b1',
     title: 'MacBook Pro 16" Apple M2 Pro (16GB, 512GB SSD)',
@@ -16,6 +35,7 @@ const INITIAL_MOCK_INVENTORY: Product[] = [
     stock_quantity: 4,
     specs: { processor: 'Apple M2 Pro', ram: '16GB', storage: '512GB SSD', battery_health: '94%' },
     images: ['https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=400&q=80'],
+    is_active: true,
   },
   {
     id: 'b2',
@@ -27,6 +47,7 @@ const INITIAL_MOCK_INVENTORY: Product[] = [
     stock_quantity: 2,
     specs: { processor: 'Intel Core i7', ram: '16GB', storage: '512GB SSD', battery_health: '86%' },
     images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=400&q=80'],
+    is_active: true,
   },
   {
     id: 'b3',
@@ -38,45 +59,54 @@ const INITIAL_MOCK_INVENTORY: Product[] = [
     stock_quantity: 6,
     specs: { processor: 'AMD Ryzen 5', ram: '8GB', storage: '256GB SSD' },
     images: ['https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=400&q=80'],
+    is_active: true,
   },
 ];
 
-export default function AdminInventory() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+const inputClass =
+  'w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200 text-xs focus:outline-none focus:border-indigo-500';
 
-  // New Product Form State
+export default function AdminInventory() {
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  // Create form state
   const [showAddForm, setShowAddForm] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Laptops');
   const [condition, setCondition] = useState<ConditionType>('NEW');
   const [price, setPrice] = useState(300000);
   const [stock, setStock] = useState(5);
-  
-  // Specs Form
   const [processor, setProcessor] = useState('');
   const [ram, setRam] = useState('');
   const [storage, setStorage] = useState('');
   const [batteryHealth, setBatteryHealth] = useState('100%');
-
-  // Diagnostic Checklist
   const [screenPass, setScreenPass] = useState(true);
   const [keyboardPass, setKeyboardPass] = useState(true);
   const [thermalsPass, setThermalsPass] = useState(true);
 
+  // Edit modal state
+  const [editing, setEditing] = useState<AdminProduct | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCategory, setEditCategory] = useState('Laptops');
+  const [editCondition, setEditCondition] = useState<ConditionType>('NEW');
+  const [editPrice, setEditPrice] = useState(0);
+  const [editStock, setEditStock] = useState(0);
+  const [editActive, setEditActive] = useState(true);
+  const [saving, setSaving] = useState(false);
+
   const loadProducts = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await fetch('/api/products?all=1');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load products');
-      if (data && data.length > 0) {
-        setProducts(data as Product[]);
-      } else {
-        setProducts(INITIAL_MOCK_INVENTORY);
-      }
-    } catch (err) {
-      console.warn('Unable to query database products. Displaying fallbacks.');
+      setProducts(data.length > 0 ? (data as AdminProduct[]) : INITIAL_MOCK_INVENTORY);
+    } catch (err: any) {
+      console.warn('Unable to query products. Displaying fallbacks.', err);
       setProducts(INITIAL_MOCK_INVENTORY);
     } finally {
       setLoading(false);
@@ -87,20 +117,51 @@ export default function AdminInventory() {
     loadProducts();
   }, []);
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter((p) =>
+      [p.title, p.category, p.slug, p.condition].join(' ').toLowerCase().includes(q)
+    );
+  }, [products, search]);
+
+  const stats = useMemo(() => {
+    const active = products.filter((p) => p.is_active !== false).length;
+    const soldOut = products.filter((p) => p.stock_quantity <= 0).length;
+    const low = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity <= 2).length;
+    const units = products.reduce((sum, p) => sum + (p.stock_quantity || 0), 0);
+    const value = products.reduce((sum, p) => sum + Number(p.price) * (p.stock_quantity || 0), 0);
+    return { active, soldOut, low, units, value };
+  }, [products]);
+
+  const patchProduct = async (body: Record<string, unknown>) => {
+    const res = await fetch('/api/products', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to update product');
+    return data as AdminProduct;
+  };
+
   const handleUpdateStock = async (productId: string, newStock: number) => {
     if (newStock < 0) return;
     try {
-      const res = await fetch('/api/products', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: productId, stock_quantity: newStock }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update stock');
-      setProducts(products.map((p) => (p.id === productId ? { ...p, stock_quantity: newStock } : p)));
+      await patchProduct({ id: productId, stock_quantity: newStock });
+      setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, stock_quantity: newStock } : p)));
     } catch (err) {
-      // Local state fallback update
-      setProducts(products.map((p) => (p.id === productId ? { ...p, stock_quantity: newStock } : p)));
+      console.warn('Stock update failed.', err);
+    }
+  };
+
+  const handleToggleActive = async (product: AdminProduct) => {
+    const next = product.is_active === false;
+    try {
+      await patchProduct({ id: product.id, is_active: next });
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, is_active: next } : p)));
+    } catch (err: any) {
+      setError(err?.message || 'Could not change the listing state.');
     }
   };
 
@@ -122,11 +183,14 @@ export default function AdminInventory() {
         storage,
         battery_health: condition !== 'NEW' ? batteryHealth : undefined,
       },
-      testing_checklist: condition !== 'NEW' ? {
-        screen: screenPass ? 'Pass' : 'Fail',
-        keyboard: keyboardPass ? 'Pass' : 'Fail',
-        thermals: thermalsPass ? 'Pass' : 'Fail',
-      } : undefined,
+      testing_checklist:
+        condition !== 'NEW'
+          ? {
+              screen: screenPass ? 'Pass' : 'Fail',
+              keyboard: keyboardPass ? 'Pass' : 'Fail',
+              thermals: thermalsPass ? 'Pass' : 'Fail',
+            }
+          : undefined,
       images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=400&q=80'],
       is_active: true,
     };
@@ -139,18 +203,12 @@ export default function AdminInventory() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create product');
-      setProducts([data as Product, ...products]);
-      alert('Product created successfully in database!');
-    } catch (err) {
-      console.warn('Database failed. Adding locally to mock view.', err);
-      const localMock: Product = {
-        id: Date.now().toString(),
-        ...newProd,
-      };
-      setProducts([localMock, ...products]);
+      setProducts((prev) => [data as AdminProduct, ...prev]);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Could not create the listing.');
     }
 
-    // Reset Form
     setTitle('');
     setProcessor('');
     setRam('');
@@ -159,21 +217,88 @@ export default function AdminInventory() {
     setShowAddForm(false);
   };
 
+  const openEdit = (product: AdminProduct) => {
+    setEditing(product);
+    setEditTitle(product.title);
+    setEditCategory(product.category);
+    setEditCondition(product.condition);
+    setEditPrice(Number(product.price));
+    setEditStock(product.stock_quantity);
+    setEditActive(product.is_active !== false);
+  };
+
+  const handleEditSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await patchProduct({
+        id: editing.id,
+        title: editTitle,
+        category: editCategory,
+        condition: editCondition,
+        price: editPrice,
+        stock_quantity: editStock,
+        is_active: editActive,
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === editing.id ? { ...p, ...updated } : p))
+      );
+      setEditing(null);
+    } catch (err: any) {
+      setError(err?.message || 'Could not save the product.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (product: AdminProduct) => {
+    if (!confirm(`Delete "${product.title}"? This cannot be undone.`)) return;
+    setError(null);
+    try {
+      const res = await fetch(`/api/products?id=${encodeURIComponent(product.id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete product');
+      setProducts((prev) => prev.filter((p) => p.id !== product.id));
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete the product.');
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header buttons */}
-      <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+      <StatCards
+        items={[
+          { label: 'Listings', value: String(products.length), hint: `${stats.active} active`, icon: Package },
+          { label: 'Stock Units', value: String(stats.units), hint: 'across all listings', icon: Boxes, tone: 'text-emerald-400' },
+          { label: 'Low / Out', value: `${stats.low} / ${stats.soldOut}`, hint: 'low stock / sold out', icon: AlertTriangle, tone: 'text-amber-400' },
+          { label: 'Catalog Value', value: `₦${stats.value.toLocaleString('en-NG')}`, hint: 'price × stock', icon: CheckCircle2, tone: 'text-indigo-400' },
+        ]}
+      />
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <h3 className="font-bold text-base text-slate-200 flex items-center gap-1.5">
           <Package className="w-5 h-5 text-indigo-400" />
           Storefront Inventory Manager
         </h3>
 
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search inventory..."
+              className="text-xs bg-slate-950 border border-slate-800 rounded-lg py-2 pl-8 pr-3 text-slate-200 focus:outline-none focus:border-indigo-500 w-48"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+          </div>
           <button
             onClick={() => setShowAddForm(!showAddForm)}
             className="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 font-semibold text-white rounded-lg text-xs transition-colors flex items-center gap-1 cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Add Product Listing
+            <Plus className="w-4 h-4" /> Add Product
           </button>
           <button
             onClick={loadProducts}
@@ -183,6 +308,13 @@ export default function AdminInventory() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
       {/* Add Product Form */}
       {showAddForm && (
@@ -197,17 +329,13 @@ export default function AdminInventory() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Dell Latitude 7490 (Core i5, 8GB RAM)"
-                className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
+                className={inputClass}
               />
             </div>
 
             <div className="space-y-1">
               <label className="text-slate-400 block">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-              >
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
                 <option value="Laptops">Laptops</option>
                 <option value="Accessories">Accessories</option>
                 <option value="Solar Inverters">Solar Inverters</option>
@@ -220,7 +348,7 @@ export default function AdminInventory() {
               <select
                 value={condition}
                 onChange={(e) => setCondition(e.target.value as ConditionType)}
-                className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
+                className={inputClass}
               >
                 <option value="NEW">Brand New</option>
                 <option value="UK_USED_GRADE_A">UK Used - Grade A</option>
@@ -231,123 +359,59 @@ export default function AdminInventory() {
 
             <div className="space-y-1">
               <label className="text-slate-400 block">Price (₦)</label>
-              <input
-                type="number"
-                required
-                value={price}
-                onChange={(e) => setPrice(Number(e.target.value))}
-                className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-              />
+              <input type="number" required value={price} onChange={(e) => setPrice(Number(e.target.value))} className={inputClass} />
             </div>
 
             <div className="space-y-1">
               <label className="text-slate-400 block">In-Stock Quantity</label>
-              <input
-                type="number"
-                required
-                value={stock}
-                onChange={(e) => setStock(Number(e.target.value))}
-                className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-              />
+              <input type="number" required value={stock} onChange={(e) => setStock(Number(e.target.value))} className={inputClass} />
             </div>
 
-            {/* Specifications */}
             <div className="sm:col-span-3 pt-3 border-t border-slate-850 space-y-2">
               <h5 className="font-bold text-[10px] uppercase text-indigo-400 tracking-wider">Specifications</h5>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div className="space-y-1">
-                  <label className="text-slate-400 block">Processor</label>
-                  <input
-                    type="text"
-                    value={processor}
-                    onChange={(e) => setProcessor(e.target.value)}
-                    placeholder="Intel i7 11th Gen"
-                    className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-400 block">Memory RAM</label>
-                  <input
-                    type="text"
-                    value={ram}
-                    onChange={(e) => setRam(e.target.value)}
-                    placeholder="16GB"
-                    className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-400 block">Storage</label>
-                  <input
-                    type="text"
-                    value={storage}
-                    onChange={(e) => setStorage(e.target.value)}
-                    placeholder="512GB SSD"
-                    className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-                  />
-                </div>
+                {[
+                  { label: 'Processor', value: processor, set: setProcessor, ph: 'Intel i7 11th Gen' },
+                  { label: 'Memory RAM', value: ram, set: setRam, ph: '16GB' },
+                  { label: 'Storage', value: storage, set: setStorage, ph: '512GB SSD' },
+                ].map((f) => (
+                  <div key={f.label} className="space-y-1">
+                    <label className="text-slate-400 block">{f.label}</label>
+                    <input type="text" value={f.value} onChange={(e) => f.set(e.target.value)} placeholder={f.ph} className={inputClass} />
+                  </div>
+                ))}
                 {condition !== 'NEW' && (
                   <div className="space-y-1">
                     <label className="text-slate-400 block">Battery Health</label>
-                    <input
-                      type="text"
-                      value={batteryHealth}
-                      onChange={(e) => setBatteryHealth(e.target.value)}
-                      placeholder="92%"
-                      className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
-                    />
+                    <input type="text" value={batteryHealth} onChange={(e) => setBatteryHealth(e.target.value)} placeholder="92%" className={inputClass} />
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Checklist */}
             {condition !== 'NEW' && (
               <div className="sm:col-span-3 pt-3 border-t border-slate-850 space-y-2">
                 <h5 className="font-bold text-[10px] uppercase text-indigo-400 tracking-wider">Quality Inspection Checklist</h5>
                 <div className="flex gap-4">
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={screenPass}
-                      onChange={(e) => setScreenPass(e.target.checked)}
-                      className="accent-indigo-500"
-                    />
-                    Screen Pass
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={keyboardPass}
-                      onChange={(e) => setKeyboardPass(e.target.checked)}
-                      className="accent-indigo-500"
-                    />
-                    Keyboard Pass
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={thermalsPass}
-                      onChange={(e) => setThermalsPass(e.target.checked)}
-                      className="accent-indigo-500"
-                    />
-                    Thermals Pass
-                  </label>
+                  {[
+                    { label: 'Screen Pass', checked: screenPass, set: setScreenPass },
+                    { label: 'Keyboard Pass', checked: keyboardPass, set: setKeyboardPass },
+                    { label: 'Thermals Pass', checked: thermalsPass, set: setThermalsPass },
+                  ].map((c) => (
+                    <label key={c.label} className="flex items-center gap-1.5 cursor-pointer">
+                      <input type="checkbox" checked={c.checked} onChange={(e) => c.set(e.target.checked)} className="accent-indigo-500" />
+                      {c.label}
+                    </label>
+                  ))}
                 </div>
               </div>
             )}
 
             <div className="sm:col-span-3 flex justify-end gap-2 pt-4">
-              <button
-                type="button"
-                onClick={() => setShowAddForm(false)}
-                className="px-4 py-2 rounded bg-slate-900 border border-slate-800 text-slate-400"
-              >
+              <button type="button" onClick={() => setShowAddForm(false)} className="px-4 py-2 rounded bg-slate-900 border border-slate-800 text-slate-400">
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded font-bold cursor-pointer"
-              >
+              <button type="submit" className="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded font-bold cursor-pointer">
                 Insert to Inventory
               </button>
             </div>
@@ -370,60 +434,151 @@ export default function AdminInventory() {
                   <th className="p-4">Product Info</th>
                   <th className="p-4">Condition</th>
                   <th className="p-4">Price</th>
-                  <th className="p-4 text-center">Adjust Stock</th>
-                  <th className="p-4">Fulfillment Info</th>
+                  <th className="p-4 text-center">Stock</th>
+                  <th className="p-4">State</th>
+                  <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-850 text-slate-350">
-                {products.map((prod) => (
-                  <tr key={prod.id} className="hover:bg-slate-900/30 transition-colors">
-                    <td className="p-4">
-                      <span className="font-bold text-slate-200 block text-sm">{prod.title}</span>
-                      <span className="text-[10px] text-slate-500">{prod.category} • slug: {prod.slug}</span>
-                    </td>
-                    <td className="p-4">
-                      <ConditionBadge condition={prod.condition} className="py-0.5 text-[9px]" />
-                    </td>
-                    <td className="p-4 font-bold text-slate-200">
-                      ₦{prod.price.toLocaleString('en-NG')}
-                    </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleUpdateStock(prod.id, prod.stock_quantity - 1)}
-                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 text-xs font-bold"
-                        >
-                          -
-                        </button>
-                        <span className="w-8 text-center text-sm font-bold text-slate-200">
-                          {prod.stock_quantity}
-                        </span>
-                        <button
-                          onClick={() => handleUpdateStock(prod.id, prod.stock_quantity + 1)}
-                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 text-xs font-bold"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td className="p-4">
-                      {prod.stock_quantity > 0 ? (
-                        <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> In Stock
-                        </span>
-                      ) : (
-                        <span className="text-rose-400 font-semibold flex items-center gap-1">
-                          <XCircle className="w-3.5 h-3.5" /> Sold Out
-                        </span>
-                      )}
-                    </td>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-10 text-center text-slate-500">No listings match this view.</td>
                   </tr>
-                ))}
+                ) : (
+                  filtered.map((prod) => (
+                    <tr key={prod.id} className="hover:bg-slate-900/30 transition-colors">
+                      <td className="p-4">
+                        <span className="font-bold text-slate-200 block text-sm">{prod.title}</span>
+                        <span className="text-[10px] text-slate-500">{prod.category} • slug: {prod.slug}</span>
+                      </td>
+                      <td className="p-4">
+                        <ConditionBadge condition={prod.condition} className="py-0.5 text-[9px]" />
+                      </td>
+                      <td className="p-4 font-bold text-slate-200">₦{Number(prod.price).toLocaleString('en-NG')}</td>
+                      <td className="p-4">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => handleUpdateStock(prod.id, prod.stock_quantity - 1)}
+                            className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 text-xs font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="w-8 text-center text-sm font-bold text-slate-200">{prod.stock_quantity}</span>
+                          <button
+                            onClick={() => handleUpdateStock(prod.id, prod.stock_quantity + 1)}
+                            className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 text-xs font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <button
+                          onClick={() => handleToggleActive(prod)}
+                          className={`inline-flex items-center gap-1 font-semibold ${
+                            prod.is_active === false ? 'text-slate-500' : 'text-emerald-400'
+                          }`}
+                        >
+                          {prod.is_active === false ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                          {prod.is_active === false ? 'Hidden' : 'Live'}
+                        </button>
+                        {prod.stock_quantity <= 0 && (
+                          <span className="block text-[9px] text-rose-400 font-semibold mt-0.5">Sold out</span>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => openEdit(prod)}
+                            aria-label="Edit product"
+                            className="p-1.5 rounded text-slate-500 hover:text-indigo-400 hover:bg-slate-800 transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(prod)}
+                            aria-label="Delete product"
+                            className="p-1.5 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {/* Edit modal */}
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={handleEditSave} className="glass-panel p-6 rounded-xl border border-indigo-500/25 max-w-md w-full space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-sm text-slate-200">Edit listing</h4>
+              <button type="button" onClick={() => setEditing(null)} className="text-slate-500 hover:text-slate-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-slate-400 block">Title</label>
+              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className={inputClass} required />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Category</label>
+                <select value={editCategory} onChange={(e) => setEditCategory(e.target.value)} className={inputClass}>
+                  <option value="Laptops">Laptops</option>
+                  <option value="Accessories">Accessories</option>
+                  <option value="Solar Inverters">Solar Inverters</option>
+                  <option value="Batteries">Batteries</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Condition</label>
+                <select
+                  value={editCondition}
+                  onChange={(e) => setEditCondition(e.target.value as ConditionType)}
+                  className={inputClass}
+                >
+                  <option value="NEW">Brand New</option>
+                  <option value="UK_USED_GRADE_A">UK Used - Grade A</option>
+                  <option value="UK_USED_GRADE_B">UK Used - Grade B</option>
+                  <option value="SECOND_HAND">Local Second Hand</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Price (₦)</label>
+                <input type="number" value={editPrice} onChange={(e) => setEditPrice(Number(e.target.value))} className={inputClass} required />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Stock</label>
+                <input type="number" value={editStock} onChange={(e) => setEditStock(Number(e.target.value))} className={inputClass} required />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="accent-indigo-500" />
+              Visible on the storefront
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded font-bold disabled:opacity-60">
+                {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Save changes
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

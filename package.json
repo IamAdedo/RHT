@@ -10,6 +10,7 @@
     "db:generate": "pnpm --filter @riva/db generate",
     "db:push": "pnpm --filter @riva/db push",
     "db:seed": "pnpm --filter @riva/db seed",
+    "db:promote": "pnpm --filter @riva/db promote",
     "db:studio": "pnpm --filter @riva/db studio"
   },
   "devDependencies": {

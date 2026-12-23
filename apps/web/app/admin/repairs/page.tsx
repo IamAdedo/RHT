@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Wrench, CheckCircle2, RefreshCw, AlertTriangle, ArrowRight, User, PlusCircle, MessageSquare } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Wrench, CheckCircle2, RefreshCw, AlertTriangle, ArrowRight, User, PlusCircle, MessageSquare, Search } from 'lucide-react';
+import StatCards from '@/components/admin/StatCards';
 
 interface RepairTicket {
   id: string;
@@ -62,6 +63,7 @@ const COLUMNS = [
 export default function AdminRepairs() {
   const [tickets, setTickets] = useState<RepairTicket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   // Diagnostics Notes dialog state
   const [selectedTicket, setSelectedTicket] = useState<RepairTicket | null>(null);
@@ -142,20 +144,62 @@ export default function AdminRepairs() {
     }
   };
 
+  const stats = useMemo(() => {
+    const open = tickets.filter((t) => t.current_status !== 'completed');
+    const estimate = tickets.reduce((sum, t) => sum + (t.estimated_cost ?? 0), 0);
+    return {
+      open: open.length,
+      repairing: tickets.filter((t) => t.current_status === 'repairing').length,
+      awaiting: tickets.filter((t) => t.current_status === 'awaiting_approval').length,
+      estimate,
+    };
+  }, [tickets]);
+
+  const visibleTickets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return tickets;
+    return tickets.filter((t) =>
+      [t.ticket_number, t.device_model, t.fault_description, t.guest_info?.name, t.guest_info?.phone]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [tickets, search]);
+
   return (
     <div className="space-y-6">
+      <StatCards
+        items={[
+          { label: 'Open Tickets', value: String(stats.open), hint: `${tickets.length} total`, icon: Wrench, tone: 'text-emerald-400' },
+          { label: 'In Repair', value: String(stats.repairing), hint: 'at the bench', icon: RefreshCw, tone: 'text-amber-400' },
+          { label: 'Awaiting Approval', value: String(stats.awaiting), hint: 'quotes pending', icon: AlertTriangle, tone: 'text-purple-400' },
+          { label: 'Estimated Value', value: `₦${stats.estimate.toLocaleString('en-NG')}`, hint: 'sum of repair estimates', icon: CheckCircle2, tone: 'text-indigo-400' },
+        ]}
+      />
+
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <h3 className="font-bold text-base text-slate-200 flex items-center gap-1.5">
           <Wrench className="w-5 h-5 text-emerald-400" />
           Hardware Technician Repairs Kanban
         </h3>
-        <button
-          onClick={loadTickets}
-          className="p-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-400 rounded-lg"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tickets..."
+              className="text-xs bg-slate-950 border border-slate-800 rounded-lg py-2 pl-8 pr-3 text-slate-200 focus:outline-none focus:border-emerald-500 w-44"
+            />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+          </div>
+          <button
+            onClick={loadTickets}
+            className="p-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-400 rounded-lg"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -167,7 +211,7 @@ export default function AdminRepairs() {
         /* Kanban Columns Grid */
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 overflow-x-auto min-h-[60vh] pb-10">
           {COLUMNS.map((col) => {
-            const colTickets = tickets.filter((t) => t.current_status === col.id);
+            const colTickets = visibleTickets.filter((t) => t.current_status === col.id);
             return (
               <div
                 key={col.id}
