@@ -47,7 +47,8 @@ export async function processSuccessfulPayment(trackingNumber: string, paymentRe
   });
 
   // Decrement inventory for each item (atomic SQL, clamped at zero).
-  const items = ((order.guestInfo as any)?.items ?? []) as Array<{ id?: string; quantity?: number }>;
+  const guestInfo = order.guestInfo as { items?: Array<{ id?: string; quantity?: number }> } | null;
+  const items = guestInfo?.items ?? [];
   for (const item of items) {
     if (!item.id || !item.quantity) continue;
     try {

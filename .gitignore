@@ -29,3 +29,6 @@ CLAUDE.md
 
 # Local Netlify folder
 .netlify
+
+# local logs
+*.log
