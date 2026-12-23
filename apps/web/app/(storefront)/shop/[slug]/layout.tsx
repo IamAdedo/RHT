@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import JsonLd from '@/components/JsonLd';
 import { siteConfig, absoluteUrl, breadcrumbLd } from '@/lib/siteConfig';
 import { getProductBySlug } from '@/lib/products';
+import { getLiveProductBySlug } from '@/lib/catalog';
 import type { Product } from '@/components/ProductCard';
 import type { ConditionType } from '@/components/ConditionBadge';
 
@@ -50,7 +51,7 @@ export async function generateMetadata({
   params: Promise<Params>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = (await getLiveProductBySlug(slug)) ?? getProductBySlug(slug);
   const path = `/shop/${slug}`;
 
   if (!product) {
@@ -94,7 +95,7 @@ export default async function ProductLayout({
   params: Promise<Params>;
 }) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = (await getLiveProductBySlug(slug)) ?? getProductBySlug(slug);
   const path = `/shop/${slug}`;
 
   const structured: Record<string, unknown>[] = [
