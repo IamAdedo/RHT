@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { auth } from '@/lib/auth';
@@ -19,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Belt-and-braces with the proxy gate: never render the console without a user.
   if (!session?.user) {
-    redirect('/login?redirect=/admin');
+    redirect('/hntr?redirect=/admin');
   }
 
   const db = getDb();
@@ -32,6 +32,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // Customers (and anyone not found) have no access to the staff console.
   if (!dbUser || dbUser.role === 'customer') {
     redirect('/');
+  }
+
+  // Staff access is only active after entering through the dedicated /hntr
+  // entrance. Signing in through the normal /login page keeps you in customer
+  // mode, even with a staff role.
+  const staffMode = (await cookies()).get('riva_staff')?.value === '1';
+  if (!staffMode) {
+    redirect('/hntr');
   }
 
   const role = dbUser.role as StaffRole;

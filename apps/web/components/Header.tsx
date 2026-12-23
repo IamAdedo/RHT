@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShoppingCart, Laptop, ShieldAlert, Cpu, Sun, UserCircle, LogIn } from 'lucide-react';
+import { ShoppingCart, Laptop, ShieldAlert, Cpu, Sun, UserCircle, LogIn, Repeat } from 'lucide-react';
 import { useCartStore } from '@/lib/store/cartStore';
 import { authClient } from '@/lib/auth-client';
 
@@ -27,6 +27,7 @@ export default function Header() {
     { name: 'Shop', href: '/shop', icon: Cpu },
     { name: 'Repairs & Servicing', href: '/repairs', icon: Laptop },
     { name: 'Solar Energy', href: '/solar', icon: Sun },
+    { name: 'Trade-In', href: '/trade-in', icon: Repeat },
     { name: 'Track Order', href: '/track', icon: ShieldAlert },
   ];
 
@@ -88,7 +89,7 @@ export default function Header() {
 
             {/* Admin Area */}
             <Link
-              href="/admin/dashboard"
+              href="/hntr"
               className="hidden sm:inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all hover:border-slate-600"
             >
               Staff Portal

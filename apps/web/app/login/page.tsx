@@ -52,6 +52,8 @@ export default function LoginPage() {
         callbackURL: redirectTo,
       });
       if (authError) throw new Error(authError.message || 'Unable to sign in.');
+      // The customer login never enters staff mode.
+      document.cookie = 'riva_staff=; path=/; max-age=0';
       router.push(redirectTo);
       router.refresh();
     } catch (err: any) {
@@ -69,6 +71,7 @@ export default function LoginPage() {
         callbackURL: redirectTo,
       });
       if (authError) throw new Error(authError.message || 'Google sign-in is unavailable right now.');
+      document.cookie = 'riva_staff=; path=/; max-age=0';
       // On success the browser is redirected to Google, so nothing else runs here.
     } catch (err: any) {
       setError(err?.message || 'Google sign-in is unavailable right now.');

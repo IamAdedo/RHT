@@ -9,5 +9,8 @@ import { auth } from '@/lib/auth';
  */
 export async function POST(request: NextRequest) {
   await auth.api.signOut({ headers: await headers() });
-  return NextResponse.redirect(`${request.nextUrl.origin}/`, { status: 303 });
+  const res = NextResponse.redirect(`${request.nextUrl.origin}/`, { status: 303 });
+  // Leaving the console also drops the staff-mode marker.
+  res.cookies.set('riva_staff', '', { path: '/', maxAge: 0 });
+  return res;
 }

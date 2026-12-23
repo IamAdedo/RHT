@@ -17,6 +17,7 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 │       │   │   ├── shop/           # Catalog + [slug] product detail pages
 │       │   │   ├── repairs/        # Repair intake form
 │       │   │   ├── solar/          # Solar load calculator & lead form
+│       │   │   ├── trade-in/       # Trade-in desk (device valuation)
 │       │   │   └── track/          # Universal tracking hub
 │       │   ├── account/           # Protected customer area (orders, bookings,
 │       │   │                      #   addresses, settings) · noindex
@@ -30,11 +31,13 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 │       │   │   ├── repairs/       # Public intake + staff updates
 │       │   │   ├── solar/         # Public leads + staff updates
 │       │   │   ├── addresses/     # Customer address book (session-scoped)
+│       │   │   ├── trade-in/      # Trade-in valuations (public intake + staff)
 │       │   │   ├── checkout/      # Order creation + Monnify transfer setup
 │       │   │   ├── track/         # Timeline lookup
 │       │   │   └── webhooks/      # Paystack + Monnify payment webhooks
 │       │   ├── auth/signout/      # POST sign-out
 │       │   ├── login/ signup/     # Auth pages
+│       │   ├── hntr/              # Staff entrance (/hntr); admin needs it
 │       │   ├── cart/ checkout/    # Cart summary & gateway-switching checkout
 │       │   ├── robots.ts          # → /robots.txt
 │       │   ├── sitemap.ts         # → /sitemap.xml
@@ -223,6 +226,7 @@ Customer authentication uses **Better Auth** with cookie-based sessions and the 
 |---|---|
 | `/login` | Email/password + "Continue with Google" sign-in |
 | `/signup` | Create account (full name, phone, email, password) + Google |
+| `/hntr` | Staff entrance — the admin console only opens after entering here |
 | `/api/auth/[...all]` | Better Auth endpoint (sign-up/in, OAuth callback, session, sign-out) |
 | `/account` | Overview — activity summary across orders/repairs/solar |
 | `/account/orders` | The customer's orders, each deep-linking into `/track` |
@@ -237,6 +241,8 @@ Customer authentication uses **Better Auth** with cookie-based sessions and the 
 - **Browser** — [apps/web/lib/auth-client.ts](apps/web/lib/auth-client.ts) exports `authClient` (`better-auth/react`) with inferred user fields; `authClient.useSession()` powers the header.
 - **`proxy.ts`** — In **Next.js 16 the middleware file was renamed to `proxy`**: this project uses `proxy.ts` exporting `proxy` (not `middleware.ts`). It does an optimistic `getSessionCookie()` check and redirects unauthenticated visits to `/account/*` to `/login?redirect=…`; the account layout and API routes re-validate the session against the database.
 - **Account linking** — when a signed-in user places an order/repair/solar request, its `customer_id` is stamped so it appears under `/account`. Guest flows continue to work with `customer_id` left null.
+- **Staff access** — staff sign in through the dedicated `/hntr` entrance. Signing in through the normal `/login` page keeps you in customer mode even with a staff role. The first staff account is promoted from the CLI:
+  `pnpm db:promote you@example.com super_admin` (roles: `super_admin`, `sales_manager`, `repair_tech`, `solar_manager`, `customer`).
 
 ## SEO
 

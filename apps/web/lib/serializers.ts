@@ -6,6 +6,7 @@ import type {
   repairTickets,
   solarProjects,
   statusAuditLogs,
+  tradeInQuotes,
 } from '@riva/db/schema';
 
 /**
@@ -21,6 +22,7 @@ type Repair = InferSelectModel<typeof repairTickets>;
 type Solar = InferSelectModel<typeof solarProjects>;
 type AuditLog = InferSelectModel<typeof statusAuditLogs>;
 type Address = InferSelectModel<typeof addresses>;
+type TradeInQuote = InferSelectModel<typeof tradeInQuotes>;
 
 /** Shape stored in the jsonb `guest_info` column of orders. */
 export interface OrderGuestInfo {
@@ -115,5 +117,33 @@ export function serializeAddress(a: Address) {
     state: a.state,
     is_default: a.isDefault,
     created_at: a.createdAt,
+  };
+}
+
+export function serializeTradeInQuote(q: TradeInQuote) {
+  return {
+    id: q.id,
+    reference: q.reference,
+    customer_id: q.customerId,
+    contact_name: q.contactName,
+    contact_phone: q.contactPhone,
+    contact_email: q.contactEmail,
+    device_model_id: q.deviceModelId,
+    device_model_name: q.deviceModelName,
+    storage_gb: q.storageGb,
+    battery_health: q.batteryHealth,
+    biometric_works: q.biometricWorks,
+    screen_condition: q.screenCondition,
+    body_condition: q.bodyCondition,
+    account_removed: q.accountRemoved,
+    repaired: q.repaired,
+    has_box: q.hasBox,
+    target_product_id: q.targetProductId,
+    clean_value: Number(q.cleanValue),
+    trade_in_value: Number(q.tradeInValue),
+    cash_offer: q.cashOffer === null ? null : Number(q.cashOffer),
+    status: q.status,
+    notes: q.notes,
+    created_at: q.createdAt,
   };
 }

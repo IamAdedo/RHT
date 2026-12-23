@@ -83,11 +83,6 @@ export default function Footer() {
 
         <div className="border-t border-slate-900 mt-8 pt-8 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© {new Date().getFullYear()} RIVA HNTR Technologies. All rights reserved.</p>
-          <div className="flex gap-4">
-            <Link href="/admin/dashboard" className="hover:text-indigo-400 transition-colors">
-              Staff Access
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

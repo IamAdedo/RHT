@@ -9,7 +9,7 @@ export default async function AdminIndex() {
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (!session?.user) {
-    redirect('/login?redirect=/admin');
+    redirect('/hntr?redirect=/admin');
   }
 
   const db = getDb();

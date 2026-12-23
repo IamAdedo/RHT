@@ -15,6 +15,13 @@
       "when": 1798011288223,
       "tag": "0001_hot_vin_gonzales",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798027458255,
+      "tag": "0002_narrow_dazzler",
+      "breakpoints": true
     }
   ]
 }

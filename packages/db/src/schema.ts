@@ -60,6 +60,13 @@ export const solarStatusEnum = pgEnum('solar_status', [
   'commissioned',
 ]);
 
+export const tradeInStatusEnum = pgEnum('trade_in_status', [
+  'pending',
+  'offered',
+  'accepted',
+  'rejected',
+]);
+
 /* ------------------------------------------------------------------ */
 /* Auth tables (Better Auth core schema)                                */
 /* ------------------------------------------------------------------ */
@@ -232,4 +239,42 @@ export const addresses = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_addresses_customer_id').on(table.customerId)]
+);
+
+/**
+ * Trade-in valuations: a customer's old device priced against our catalog.
+ * The quote maths itself lives in apps/web/lib/tradein (ported from SwapDesk);
+ * this table stores the submitted snapshot for the sales team to follow up.
+ */
+export const tradeInQuotes = pgTable(
+  'trade_in_quotes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reference: varchar('reference', { length: 16 }).notNull().unique(), // TRD-2026-1234
+    customerId: text('customer_id').references(() => user.id, { onDelete: 'set null' }),
+    contactName: text('contact_name'),
+    contactPhone: text('contact_phone'),
+    contactEmail: text('contact_email'),
+    deviceModelId: text('device_model_id').notNull(),
+    deviceModelName: text('device_model_name').notNull(),
+    storageGb: integer('storage_gb').notNull(),
+    batteryHealth: integer('battery_health'),
+    biometricWorks: boolean('biometric_works').notNull(),
+    screenCondition: text('screen_condition').notNull(),
+    bodyCondition: text('body_condition').notNull(),
+    accountRemoved: boolean('account_removed').notNull(),
+    repaired: boolean('repaired').notNull(),
+    hasBox: boolean('has_box').notNull(),
+    targetProductId: uuid('target_product_id').references(() => products.id, { onDelete: 'set null' }),
+    cleanValue: numeric('clean_value', { precision: 12, scale: 2 }).notNull(),
+    tradeInValue: numeric('trade_in_value', { precision: 12, scale: 2 }).notNull(),
+    cashOffer: numeric('cash_offer', { precision: 12, scale: 2 }),
+    status: tradeInStatusEnum('status').default('pending').notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_trade_in_quotes_customer').on(table.customerId),
+    index('idx_trade_in_quotes_status').on(table.status),
+  ]
 );
