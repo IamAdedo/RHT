@@ -162,7 +162,7 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-12">
+    <div className="px-4 py-8 sm:px-6 lg:px-8 space-y-12">
       {/* Back to Shop Navigation */}
       <div>
         <Link href="/shop" className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors">
