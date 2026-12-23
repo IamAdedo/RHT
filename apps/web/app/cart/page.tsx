@@ -26,7 +26,7 @@ export default function CartPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items, total }),
     }).catch(() => {});
-  }, [mounted, session?.user?.id, items]);
+  }, [mounted, session?.user, items]);
 
   // Format price in Naira
   const formatPrice = (amount: number) => {

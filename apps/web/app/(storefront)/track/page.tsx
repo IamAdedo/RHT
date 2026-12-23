@@ -63,7 +63,7 @@ function TrackingInterface() {
     };
   }, [result, trackingId, setWhatsAppMessage]);
 
-  const performTrackingLookup = async (idVal: string, phoneVal: string) => {
+  async function performTrackingLookup(idVal: string, phoneVal: string) {
     if (!idVal || !phoneVal) return;
     
     try {
@@ -85,7 +85,7 @@ function TrackingInterface() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();

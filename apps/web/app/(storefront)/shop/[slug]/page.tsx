@@ -123,14 +123,14 @@ export default function ProductDetailPage() {
     };
   }, [product, setWhatsAppMessage]);
 
-  // Format price in Naira
-  const formatPrice = (amount: number) => {
+  // Format price in Naira (hoisted so effects can use it)
+  function formatPrice(amount: number) {
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency: 'NGN',
       minimumFractionDigits: 0,
     }).format(amount);
-  };
+  }
 
   if (loading) {
     return (
