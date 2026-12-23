@@ -300,6 +300,28 @@ export const addresses = pgTable(
 );
 
 /**
+ * Abandoned carts: a signed-in shopper's cart is mirrored here so the
+ * scheduled job can email them a reminder. Cleared when the order is placed.
+ */
+export const abandonedCarts = pgTable(
+  'abandoned_carts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    items: jsonb('items').notNull(),
+    totalAmount: numeric('total_amount', { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  },
+  (table) => [index('idx_abandoned_carts_updated').on(table.updatedAt)]
+);
+
+/**
  * Change reviews: catalog writes that a store manager may not apply alone.
  * Creates, price changes and deletions become pending requests that a super
  * admin approves (which applies the change) or rejects. Snapshots keep the

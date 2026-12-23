@@ -89,6 +89,7 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 - **Repair intake** — Generates repair tickets and records fault details.
 - **Solar load calculator** — Appliance-based demand calculator that captures solar installation leads.
 - **Contextual WhatsApp widget** — Floating widget that pre-fills a message based on the current page (shop, track, solar, repairs).
+- **Email notifications** — one Google SMTP mailer (`lib/email.ts`) for all outbound mail: abandoned-cart reminders (Vercel Cron) and payment receipts with the pickup PIN. Cart state is mirrored to Neon for signed-in shoppers and cleared when the order is placed.
 - **RBAC admin suite** — Role-gated `/admin/*` console for: sales dashboard & telemetry, inventory manager (full CRUD with review gates), categories, repair Kanban, solar pipeline, trade-in desk, user/role management, and change reviews. Super admins hold every privilege; store managers' new listings, price changes and deletions wait for super-admin approval.
 
 ## Tech Stack
@@ -151,6 +152,14 @@ MONNIFY_CONTRACT_CODE=your-monnify-contract-code
 
 # WhatsApp widget (falls back to +2348000000000 if unset)
 NEXT_PUBLIC_WHATSAPP_NUMBER=+234XXXXXXXXXX
+
+# Email over Google SMTP (app password, not the account password)
+SMTP_USER=your-shop@gmail.com
+SMTP_PASS=your-google-app-password
+SMTP_FROM="RIVA HNTR <your-shop@gmail.com>"
+
+# Protects scheduled jobs (/api/cron/*); Vercel Cron sends it as a Bearer token
+CRON_SECRET=
 
 # SEO / site identity (all public; safe to expose)
 NEXT_PUBLIC_SITE_URL=https://rivahntr.com                 # canonical origin for metadata, sitemap, OG

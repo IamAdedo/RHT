@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb, orders, products, statusAuditLogs } from '@riva/db';
 import { generatePickupPin, generateReceiptCode, signReceiptPayload } from './receipts';
+import { sendMail, mailSubject } from './email';
 
 /**
  * Fulfill a verified payment: mark the order paid, write the audit trail and
@@ -82,6 +83,26 @@ export async function processSuccessfulPayment(
     status: 'payment_verified',
     notes: `Payment verified via webhook gateway. Reference: ${paymentReference}. Receipt ${receiptCode} sealed; pickup PIN issued.`,
   });
+
+  // Email the receipt (best effort: a mail failure never blocks fulfillment).
+  const guestEmail = (order.guestInfo as { email?: string } | null)?.email;
+  if (guestEmail) {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+    await sendMail({
+      to: guestEmail,
+      subject: mailSubject('Payment Receipt', `${receiptCode} confirmed`),
+      html: `
+        <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
+          <h2>Payment received</h2>
+          <p>We've verified your payment for order <strong>${trackingNumber}</strong>.</p>
+          <p>Your pickup PIN is <strong style="font-size:20px;letter-spacing:6px">${pickupPin}</strong>.
+             Give it to our staff only when you receive your item.</p>
+          <p><a href="${base}/receipt/${receiptCode}" style="display:inline-block;background:#6366f1;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">View your receipt</a></p>
+          <p style="color:#64748b;font-size:12px">Receipt ${receiptCode} · RIVA HNTR Technologies, Ilorin</p>
+        </div>`,
+      text: `Payment received for ${trackingNumber}. Pickup PIN: ${pickupPin}. Receipt: ${base}/receipt/${receiptCode}`,
+    });
+  }
 
   // Decrement inventory for each item (atomic SQL, clamped at zero).
   const guestInfo = order.guestInfo as { items?: Array<{ id?: string; quantity?: number }> } | null;

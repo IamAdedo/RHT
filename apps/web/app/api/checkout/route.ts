@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq, inArray } from 'drizzle-orm';
-import { getDb, orders, products, statusAuditLogs } from '@riva/db';
+import { getDb, orders, products, statusAuditLogs, abandonedCarts } from '@riva/db';
 import { getSession } from '@/lib/session';
 import { isUuid } from '@/lib/api';
 
@@ -158,6 +158,11 @@ export async function POST(req: NextRequest) {
       status: 'pending_payment',
       notes: `Order created. Awaiting payment validation via ${String(paymentGateway).toUpperCase()}.`,
     });
+
+    // Placing the order clears the shopper's abandoned-cart reminder.
+    if (customerId) {
+      await db.delete(abandonedCarts).where(eq(abandonedCarts.userId, customerId));
+    }
 
     // If Monnify, attempt to generate virtual account details
     if (paymentGateway === 'monnify') {

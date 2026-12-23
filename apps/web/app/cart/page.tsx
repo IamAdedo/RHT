@@ -3,17 +3,30 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useCartStore } from '@/lib/store/cartStore';
+import { authClient } from '@/lib/auth-client';
 import { Trash2, ShoppingBag, ArrowRight, ArrowLeft, Plus, Minus, Cpu } from 'lucide-react';
 import ConditionBadge from '@/components/ConditionBadge';
 
 export default function CartPage() {
   const { items, updateQuantity, removeFromCart, clearCart } = useCartStore();
   const [mounted, setMounted] = useState(false);
+  const { data: session } = authClient.useSession();
 
   // Prevent hydration mismatch
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Mirror the cart for signed-in shoppers so an idle cart can be emailed.
+  useEffect(() => {
+    if (!mounted || !session?.user) return;
+    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    fetch('/api/cart/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, total }),
+    }).catch(() => {});
+  }, [mounted, session?.user?.id, items]);
 
   // Format price in Naira
   const formatPrice = (amount: number) => {
