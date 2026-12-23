@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { desc, eq } from 'drizzle-orm';
 import { getDb, products, tradeInQuotes } from '@riva/db';
 import { getSessionUser, requireStaff } from '@/lib/session';
-import { apiError } from '@/lib/api';
+import { apiError, isUuid } from '@/lib/api';
 import { serializeTradeInQuote } from '@/lib/serializers';
 import { computeCashOffer, computeQuote, type BodyCondition, type CustomerDevice, type ScreenCondition } from '@/lib/tradein/quote';
 import { TRADE_IN_RULES } from '@/lib/tradein/rules';
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
 
     let targetProductId: string | null = null;
     let newPrice = 0;
-    if (body.target_product_id) {
+    if (isUuid(body.target_product_id)) {
       const [target] = await db
         .select({ id: products.id, price: products.price })
         .from(products)

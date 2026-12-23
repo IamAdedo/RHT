@@ -9,7 +9,11 @@ import { generatePickupPin, generateReceiptCode, signReceiptPayload } from './re
  * Idempotent and race-safe: the status transition is a single conditional
  * UPDATE, so only the webhook that actually flips `pending_payment` proceeds.
  */
-export async function processSuccessfulPayment(trackingNumber: string, paymentReference: string) {
+export async function processSuccessfulPayment(
+  trackingNumber: string,
+  paymentReference: string,
+  paidAmount?: number
+) {
   console.log(`Processing payment for order ${trackingNumber} with ref ${paymentReference}`);
   const db = getDb();
 
@@ -22,6 +26,19 @@ export async function processSuccessfulPayment(trackingNumber: string, paymentRe
   if (!order) {
     console.error(`Order with tracking number ${trackingNumber} not found`);
     throw new Error(`Order ${trackingNumber} not found`);
+  }
+
+  // Defense in depth: the gateway-reported amount must match the order total.
+  if (typeof paidAmount === 'number' && Number.isFinite(paidAmount)) {
+    const expected = Number(order.totalAmount);
+    if (Math.abs(paidAmount - expected) > 1) {
+      console.error(
+        `Amount mismatch for ${trackingNumber}: paid ${paidAmount}, expected ${expected}`
+      );
+      return { success: false, message: `Amount mismatch: paid ${paidAmount}, expected ${expected}` };
+    }
+  } else {
+    console.warn(`No paid amount supplied for ${trackingNumber}; settling on signature alone.`);
   }
 
   if (order.currentStatus !== 'pending_payment') {

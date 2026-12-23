@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb, orders, statusAuditLogs } from '@riva/db';
 import { requireStaff } from '@/lib/session';
-import { apiError } from '@/lib/api';
+import { apiError, isUuid } from '@/lib/api';
 import { pinMatches } from '@/lib/receipts';
 import { serializeOrder } from '@/lib/serializers';
 
@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
   try {
     const staff = await requireStaff(['super_admin', 'sales_manager', 'repair_tech']);
     const body = await req.json();
-    if (!body.id || !body.pin) {
-      return NextResponse.json({ error: 'id and pin are required' }, { status: 400 });
+    if (!isUuid(body.id) || !body.pin) {
+      return NextResponse.json({ error: 'A valid id and pin are required' }, { status: 400 });
     }
 
     const db = getDb();

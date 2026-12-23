@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogIn, RefreshCw, AlertCircle, Mail, Lock } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { safeRedirect } from '@/lib/redirect';
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -26,12 +27,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [redirectTo, setRedirectTo] = useState('/account');
 
-  // Read the post-login destination from `?redirect=` (set by the proxy gate),
+  // Read the post-login destination from `?redirect=` (set by the account gate),
   // and surface a failed OAuth/confirmation callback (`?error=auth`).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const target = params.get('redirect');
-    if (target && target.startsWith('/')) setRedirectTo(target);
+    if (target) setRedirectTo(safeRedirect(target));
     if (params.get('error') === 'auth') {
       setError('Sign-in could not be completed. Please try again.');
     }

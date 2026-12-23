@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { addresses, getDb } from '@riva/db';
 import { requireUser } from '@/lib/session';
-import { apiError } from '@/lib/api';
+import { apiError, isUuid } from '@/lib/api';
 import { serializeAddress } from '@/lib/serializers';
 
 /**
@@ -75,7 +75,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const user = await requireUser();
     const body = await req.json();
-    if (!body.id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
+    if (!isUuid(body.id)) return NextResponse.json({ error: 'A valid address id is required' }, { status: 400 });
 
     const fields = pickFields(body);
     if (Object.keys(fields).length === 0) {
@@ -104,7 +104,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const user = await requireUser();
     const id = req.nextUrl.searchParams.get('id');
-    if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
+    if (!isUuid(id)) return NextResponse.json({ error: 'A valid address id is required' }, { status: 400 });
 
     const db = getDb();
     const deleted = await db

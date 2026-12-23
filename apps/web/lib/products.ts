@@ -10,7 +10,6 @@ import { Product } from '@/components/ProductCard';
  * This static list keeps the storefront and sitemap working even before the
  * live catalog has been seeded; the Neon-backed catalog takes precedence when
  * it returns rows.
- * the storefront (and its SEO surface) populated without a database.
  */
 export const CATALOG: Product[] = [
   {

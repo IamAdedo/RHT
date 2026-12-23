@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, orders, statusAuditLogs } from '@riva/db';
+import { eq, inArray } from 'drizzle-orm';
+import { getDb, orders, products, statusAuditLogs } from '@riva/db';
 import { getSession } from '@/lib/session';
+import { isUuid } from '@/lib/api';
 
 // Monnify Token Cache
 let cachedToken: string | null = null;
@@ -52,16 +54,78 @@ async function getMonnifyToken() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, email, phone, deliveryAddress, items, totalAmount, paymentGateway, fulfillmentType } = body;
+    const { name, email, phone, deliveryAddress, items, paymentGateway, fulfillmentType } = body;
 
-    if (!name || !email || !phone || !items || items.length === 0 || !totalAmount) {
+    if (!name || !email || !phone || !Array.isArray(items) || items.length === 0 || !paymentGateway) {
       return NextResponse.json({ error: 'Missing required checkout parameters' }, { status: 400 });
     }
 
-    // Generate ORD-YEAR-RANDOM
-    const year = new Date().getFullYear();
-    const rand = Math.floor(10000 + Math.random() * 90000);
-    const trackingNumber = `ORD-${year}-${rand}`;
+    if (!['paystack', 'monnify'].includes(paymentGateway)) {
+      return NextResponse.json({ error: 'Unsupported payment gateway' }, { status: 400 });
+    }
+    if (!['delivery', 'in_store_pickup'].includes(fulfillmentType)) {
+      return NextResponse.json({ error: 'Unsupported fulfillment type' }, { status: 400 });
+    }
+
+    const db = getDb();
+
+    /*
+     * Never trust prices or totals from the browser: look every line up in the
+     * catalog and recompute the amount the customer must pay.
+     */
+    const ids = [...new Set(items.map((i: any) => String(i?.id ?? '')))].filter(Boolean);
+    if (ids.length === 0 || ids.some((id) => !isUuid(id))) {
+      return NextResponse.json({ error: 'One of the items is no longer available.' }, { status: 400 });
+    }
+
+    const catalogRows = await db
+      .select({ id: products.id, title: products.title, price: products.price, stock: products.stockQuantity, active: products.isActive })
+      .from(products)
+      .where(inArray(products.id, ids));
+
+    const normalizedItems: Array<{ id: string; title: string; price: number; quantity: number }> = [];
+    let totalAmount = 0;
+
+    for (const item of items) {
+      const row = catalogRows.find((r) => r.id === String(item?.id ?? ''));
+      if (!row || !row.active) {
+        return NextResponse.json({ error: 'One of the items is no longer available.' }, { status: 400 });
+      }
+      const quantity = Number(item?.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        return NextResponse.json({ error: 'Invalid item quantity.' }, { status: 400 });
+      }
+      if (row.stock < quantity) {
+        return NextResponse.json(
+          { error: `Only ${row.stock} left of "${row.title}".` },
+          { status: 409 }
+        );
+      }
+      normalizedItems.push({ id: row.id, title: row.title, price: Number(row.price), quantity });
+      totalAmount += Number(row.price) * quantity;
+    }
+
+    if (totalAmount <= 0) {
+      return NextResponse.json({ error: 'Order total must be greater than zero' }, { status: 400 });
+    }
+
+    // Generate a unique ORD-YEAR-NNNNN reference.
+    let trackingNumber = '';
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const year = new Date().getFullYear();
+      const rand = Math.floor(10000 + Math.random() * 90000);
+      const candidate = `ORD-${year}-${rand}`;
+      const [exists] = await db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.trackingNumber, candidate))
+        .limit(1);
+      if (!exists) {
+        trackingNumber = candidate;
+        break;
+      }
+    }
+    if (!trackingNumber) trackingNumber = `ORD-${new Date().getFullYear()}-${Date.now().toString().slice(-5)}`;
 
     // If the shopper is signed in, link the order to their account so it shows
     // up under /account. Guest checkout still works — customer_id stays null.
@@ -73,15 +137,13 @@ export async function POST(req: NextRequest) {
       // No session / cookie access — proceed as a guest order.
     }
 
-    const db = getDb();
-
     // Insert order as pending_payment
     const [order] = await db
       .insert(orders)
       .values({
         trackingNumber,
         customerId,
-        guestInfo: { name, email, phone, delivery_address: deliveryAddress, items },
+        guestInfo: { name, email, phone, delivery_address: deliveryAddress, items: normalizedItems },
         totalAmount: String(totalAmount),
         paymentGateway,
         fulfillmentType,
@@ -135,6 +197,7 @@ export async function POST(req: NextRequest) {
                 accountNumber: acc.accountNumber,
                 accountName: acc.accountName,
               })),
+              totalAmount,
             });
           }
         } catch (err) {
@@ -162,6 +225,7 @@ export async function POST(req: NextRequest) {
         orderId: order.id,
         virtualAccounts: mockAccounts,
         isMock: true,
+        totalAmount,
       });
     }
 
@@ -170,6 +234,7 @@ export async function POST(req: NextRequest) {
       success: true,
       trackingNumber,
       orderId: order.id,
+      totalAmount,
     });
   } catch (err: any) {
     console.error('Checkout API error:', err);

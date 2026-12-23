@@ -89,6 +89,26 @@ export default function CheckoutPage() {
     setTimeout(() => setCopiedIndex(null), 2000);
   };
 
+  /**
+   * Poll the public tracking endpoint until the payment webhook has been
+   * verified. We never show "Payment Confirmed" based on the browser alone.
+   */
+  const waitForPaymentVerification = async (tracking: string): Promise<boolean> => {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        const res = await fetch(
+          `/api/track?id=${encodeURIComponent(tracking)}&phone=${encodeURIComponent(phone)}`
+        );
+        const data = await res.json();
+        if (data.success && data.entity?.current_status === 'payment_verified') return true;
+      } catch {
+        // network hiccup: retry
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    return false;
+  };
+
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !email || !phone || (fulfillmentType === 'delivery' && !address)) {
@@ -131,7 +151,8 @@ export default function CheckoutPage() {
         const handler = window.PaystackPop.setup({
           key: paystackPubKey,
           email: email,
-          amount: total * 100, // Paystack amount is in kobo
+          // The API recomputes the total from the catalog; charge that amount.
+          amount: Math.round((data.totalAmount ?? total) * 100), // Paystack amount is in kobo
           currency: 'NGN',
           ref: data.trackingNumber, // Use tracking number as transaction reference
           metadata: {
@@ -141,33 +162,17 @@ export default function CheckoutPage() {
               { display_name: "Customer Phone", variable_name: "customer_phone", value: phone }
             ]
           },
-          callback: async (response: any) => {
-            console.log('Paystack payment success callback:', response);
-            
-            // Send request to check/confirm webhook received
+          callback: async () => {
             setSubmitting(true);
-            try {
-              // Simulate webhook fallback trigger directly if needed
-              await fetch(`/api/webhooks/paystack`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-paystack-signature': 'MOCK_SIGNATURE_BYPASS' // In production, webhook does this, but we trigger checking
-                },
-                body: JSON.stringify({
-                  event: 'charge.success',
-                  data: {
-                    reference: response.reference,
-                    metadata: { tracking_number: data.trackingNumber }
-                  }
-                })
-              });
-            } catch (err) {
-              console.warn(err);
+            // The signed webhook is the source of truth, so wait for it.
+            const verified = await waitForPaymentVerification(data.trackingNumber);
+            if (verified) {
+              setPaymentSuccess(true);
+              clearCart();
+            } else {
+              alert('Your payment is being confirmed. Follow the status on the tracking page.');
+              router.push(`/track?id=${data.trackingNumber}&phone=${phone}`);
             }
-            
-            setPaymentSuccess(true);
-            clearCart();
             setSubmitting(false);
           },
           onClose: () => {
@@ -204,28 +209,9 @@ export default function CheckoutPage() {
         setPaymentSuccess(true);
         clearCart();
       } else {
-        // In local development sandbox mode, provide a debug confirmation bypass button
-        const confirmBypass = window.confirm(
-          "We haven't received the transfer event yet. Do you want to simulate a successful bank transfer webhook confirmation for testing purposes?"
+        alert(
+          "We haven't received the transfer confirmation yet. Bank transfers can take a minute - check again shortly."
         );
-        if (confirmBypass) {
-          await fetch(`/api/webhooks/monnify`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'monnify-signature': 'MOCK_BYPASS_SIGNATURE' // Webhook mocks
-            },
-            body: JSON.stringify({
-              eventType: 'SUCCESSFUL_TRANSACTION',
-              eventData: {
-                paymentReference: trackingNumber,
-                transactionReference: 'MNFY-MOCK-' + Date.now()
-              }
-            })
-          });
-          setPaymentSuccess(true);
-          clearCart();
-        }
       }
     } catch (err) {
       console.error(err);

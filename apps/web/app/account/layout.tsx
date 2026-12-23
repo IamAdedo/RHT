@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
 
-  // Belt-and-braces with the proxy gate: never render the shell without a user.
+  // The account area is server-gated: never render the shell without a user.
   if (!session?.user) {
     redirect('/login?redirect=/account');
   }

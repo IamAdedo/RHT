@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UserPlus, RefreshCw, AlertCircle, Mail, Lock, User, Phone } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { safeRedirect } from '@/lib/redirect';
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -30,7 +31,7 @@ export default function SignupPage() {
 
   useEffect(() => {
     const target = new URLSearchParams(window.location.search).get('redirect');
-    if (target && target.startsWith('/')) setRedirectTo(target);
+    if (target) setRedirectTo(safeRedirect(target));
   }, []);
 
   const handleSignup = async (e: React.FormEvent) => {

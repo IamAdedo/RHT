@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, Lock, LogIn, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { safeRedirect } from '@/lib/redirect';
 
 const STAFF_ROLES = ['super_admin', 'sales_manager', 'repair_tech', 'solar_manager'];
 
@@ -12,7 +13,7 @@ function StaffEntrance() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectParam = searchParams.get('redirect');
-  const redirectTo = redirectParam && redirectParam.startsWith('/') ? redirectParam : '/admin';
+  const redirectTo = safeRedirect(redirectParam, '/admin');
 
   const { data: session, isPending } = authClient.useSession();
 

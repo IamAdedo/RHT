@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
 
-  // Belt-and-braces with the proxy gate: never render the console without a user.
+  // The staff console is server-gated: never render it without a user.
   if (!session?.user) {
     redirect('/hntr?redirect=/admin');
   }
