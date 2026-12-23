@@ -1,0 +1,8 @@
+# Netlify configuration for the Next.js app inside the pnpm + Turborepo monorepo.
+# Netlify installs workspace dependencies from the repo root and builds here.
+[build]
+  command = "pnpm build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
