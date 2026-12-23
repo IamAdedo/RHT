@@ -67,6 +67,20 @@ export const tradeInStatusEnum = pgEnum('trade_in_status', [
   'rejected',
 ]);
 
+export const deletionRequestStatusEnum = pgEnum('deletion_request_status', [
+  'pending',
+  'approved',
+  'rejected',
+]);
+
+export const changeRequestTypeEnum = pgEnum('change_request_type', ['create', 'update', 'delete']);
+
+export const changeRequestStatusEnum = pgEnum('change_request_status', [
+  'pending',
+  'approved',
+  'rejected',
+]);
+
 /* ------------------------------------------------------------------ */
 /* Auth tables (Better Auth core schema)                                */
 /* ------------------------------------------------------------------ */
@@ -142,7 +156,9 @@ export const products = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     title: text('title').notNull(),
     slug: text('slug').notNull().unique(),
+    description: text('description'),
     category: text('category').notNull(), // 'Laptops' | 'Accessories' | 'Solar Inverters' | 'Batteries'
+    tags: text('tags').array(),
     condition: productConditionEnum('condition').notNull(),
     price: numeric('price', { precision: 12, scale: 2 }).notNull(),
     stockQuantity: integer('stock_quantity').default(0).notNull(),
@@ -250,8 +266,7 @@ export const addresses = pgTable(
  * Trade-in valuations: a customer's old device priced against our catalog.
  * The quote maths itself lives in apps/web/lib/tradein (ported from SwapDesk);
  * this table stores the submitted snapshot for the sales team to follow up.
- */
-export const tradeInQuotes = pgTable(
+ */export const tradeInQuotes = pgTable(
   'trade_in_quotes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -281,5 +296,32 @@ export const tradeInQuotes = pgTable(
   (table) => [
     index('idx_trade_in_quotes_customer').on(table.customerId),
     index('idx_trade_in_quotes_status').on(table.status),
+  ]
+);
+
+/**
+ * Change reviews: catalog writes that a store manager may not apply alone.
+ * Creates, price changes and deletions become pending requests that a super
+ * admin approves (which applies the change) or rejects. Snapshots keep the
+ * request readable after the product is deleted.
+ */
+export const productChangeRequests = pgTable(
+  'product_change_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    requestType: changeRequestTypeEnum('request_type').notNull(),
+    productId: uuid('product_id').references(() => products.id, { onDelete: 'set null' }),
+    productTitle: text('product_title').notNull(),
+    payload: jsonb('payload'), // proposed product fields for create/update
+    requestedBy: text('requested_by').references(() => user.id, { onDelete: 'set null' }),
+    status: changeRequestStatusEnum('status').default('pending').notNull(),
+    reviewedBy: text('reviewed_by').references(() => user.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_change_requests_status').on(table.status),
+    index('idx_change_requests_product').on(table.productId),
   ]
 );

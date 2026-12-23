@@ -71,6 +71,8 @@ export default function AdminInventory() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pendingReviews, setPendingReviews] = useState<Set<string>>(new Set());
+  const [pendingCreates, setPendingCreates] = useState(0);
 
   // Create form state
   const [showAddForm, setShowAddForm] = useState(false);
@@ -83,9 +85,16 @@ export default function AdminInventory() {
   const [ram, setRam] = useState('');
   const [storage, setStorage] = useState('');
   const [batteryHealth, setBatteryHealth] = useState('100%');
+  const [screenSize, setScreenSize] = useState('');
+  const [gpu, setGpu] = useState('');
+  const [os, setOs] = useState('');
+  const [description, setDescription] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
+  const [imagesInput, setImagesInput] = useState('');
   const [screenPass, setScreenPass] = useState(true);
   const [keyboardPass, setKeyboardPass] = useState(true);
   const [thermalsPass, setThermalsPass] = useState(true);
+  const [portsPass, setPortsPass] = useState(true);
 
   // Edit modal state
   const [editing, setEditing] = useState<AdminProduct | null>(null);
@@ -95,16 +104,36 @@ export default function AdminInventory() {
   const [editPrice, setEditPrice] = useState(0);
   const [editStock, setEditStock] = useState(0);
   const [editActive, setEditActive] = useState(true);
+  const [editDescription, setEditDescription] = useState('');
+  const [editTags, setEditTags] = useState('');
+  const [editImages, setEditImages] = useState('');
   const [saving, setSaving] = useState(false);
 
   const loadProducts = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch('/api/products?all=1');
+      const [res, requestsRes] = await Promise.all([
+        fetch('/api/products?all=1'),
+        fetch('/api/admin/change-requests'),
+      ]);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load products');
       setProducts(data.length > 0 ? (data as AdminProduct[]) : INITIAL_MOCK_INVENTORY);
+
+      if (requestsRes.ok) {
+        const requests = await requestsRes.json();
+        setPendingReviews(
+          new Set(
+            requests
+              .filter((r: any) => r.status === 'pending' && r.product_id)
+              .map((r: any) => r.product_id as string)
+          )
+        );
+        setPendingCreates(
+          requests.filter((r: any) => r.status === 'pending' && r.request_type === 'create').length
+        );
+      }
     } catch (err: any) {
       console.warn('Unable to query products. Displaying fallbacks.', err);
       setProducts(INITIAL_MOCK_INVENTORY);
@@ -177,10 +206,15 @@ export default function AdminInventory() {
       condition,
       price,
       stock_quantity: stock,
+      description: description.trim() || null,
+      tags: tagsInput.split(',').map((t) => t.trim()).filter(Boolean),
       specs: {
         processor,
         ram,
         storage,
+        screen: screenSize,
+        gpu,
+        os,
         battery_health: condition !== 'NEW' ? batteryHealth : undefined,
       },
       testing_checklist:
@@ -189,9 +223,13 @@ export default function AdminInventory() {
               screen: screenPass ? 'Pass' : 'Fail',
               keyboard: keyboardPass ? 'Pass' : 'Fail',
               thermals: thermalsPass ? 'Pass' : 'Fail',
+              ports: portsPass ? 'Pass' : 'Fail',
             }
           : undefined,
-      images: ['https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=400&q=80'],
+      images: imagesInput
+        .split(/\r?\n/)
+        .map((u) => u.trim())
+        .filter(Boolean),
       is_active: true,
     };
 
@@ -202,9 +240,14 @@ export default function AdminInventory() {
         body: JSON.stringify(newProd),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create product');
-      setProducts((prev) => [data as AdminProduct, ...prev]);
-      setError(null);
+      if (res.status === 202) {
+        alert(data.message || 'Submitted for review.');
+        setPendingCreates((n) => n + 1);
+      } else {
+        if (!res.ok) throw new Error(data.error || 'Failed to create product');
+        setProducts((prev) => [data as AdminProduct, ...prev]);
+        setError(null);
+      }
     } catch (err: any) {
       setError(err?.message || 'Could not create the listing.');
     }
@@ -214,6 +257,12 @@ export default function AdminInventory() {
     setRam('');
     setStorage('');
     setBatteryHealth('100%');
+    setScreenSize('');
+    setGpu('');
+    setOs('');
+    setDescription('');
+    setTagsInput('');
+    setImagesInput('');
     setShowAddForm(false);
   };
 
@@ -225,6 +274,9 @@ export default function AdminInventory() {
     setEditPrice(Number(product.price));
     setEditStock(product.stock_quantity);
     setEditActive(product.is_active !== false);
+    setEditDescription(product.description ?? '');
+    setEditTags((product.tags ?? []).join(', '));
+    setEditImages((product.images ?? []).join('\n'));
   };
 
   const handleEditSave = async (e: React.FormEvent) => {
@@ -233,7 +285,7 @@ export default function AdminInventory() {
     setSaving(true);
     setError(null);
     try {
-      const updated = await patchProduct({
+      const updated: any = await patchProduct({
         id: editing.id,
         title: editTitle,
         category: editCategory,
@@ -241,10 +293,20 @@ export default function AdminInventory() {
         price: editPrice,
         stock_quantity: editStock,
         is_active: editActive,
+        description: editDescription,
+        tags: editTags.split(',').map((t) => t.trim()).filter(Boolean),
+        images: editImages
+          .split(/\r?\n/)
+          .map((u) => u.trim())
+          .filter(Boolean),
       });
+      const applied = updated.product ?? updated;
       setProducts((prev) =>
-        prev.map((p) => (p.id === editing.id ? { ...p, ...updated } : p))
+        prev.map((p) => (p.id === editing.id ? { ...p, ...applied } : p))
       );
+      if (updated.pendingReview) {
+        alert(updated.message || 'Price change submitted for review.');
+      }
       setEditing(null);
     } catch (err: any) {
       setError(err?.message || 'Could not save the product.');
@@ -259,6 +321,13 @@ export default function AdminInventory() {
     try {
       const res = await fetch(`/api/products?id=${encodeURIComponent(product.id)}`, { method: 'DELETE' });
       const data = await res.json();
+
+      // Store managers get 202: the delete is queued for a super admin.
+      if (res.status === 202) {
+        setPendingReviews((prev) => new Set(prev).add(product.id));
+        alert(data.message || 'Deletion submitted for review.');
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Failed to delete product');
       setProducts((prev) => prev.filter((p) => p.id !== product.id));
     } catch (err: any) {
@@ -316,6 +385,13 @@ export default function AdminInventory() {
         </div>
       )}
 
+      {pendingCreates > 0 && (
+        <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          {pendingCreates} new listing(s) waiting for super admin review.
+        </div>
+      )}
+
       {/* Add Product Form */}
       {showAddForm && (
         <div className="glass-panel p-6 rounded-xl border border-indigo-500/20 space-y-4 animate-fadeIn">
@@ -367,6 +443,38 @@ export default function AdminInventory() {
               <input type="number" required value={stock} onChange={(e) => setStock(Number(e.target.value))} className={inputClass} />
             </div>
 
+            <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-slate-400 block">Description</label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Condition notes, what's included, warranty details..."
+                  className={`${inputClass} resize-none`}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Tags (comma separated)</label>
+                <input
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                  placeholder="gaming, 16gb ram, warranty"
+                  className={inputClass}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Image URLs (one per line)</label>
+                <textarea
+                  rows={2}
+                  value={imagesInput}
+                  onChange={(e) => setImagesInput(e.target.value)}
+                  placeholder="https://.../front.jpg&#10;https://.../keyboard.jpg"
+                  className={`${inputClass} resize-none`}
+                />
+              </div>
+            </div>
+
             <div className="sm:col-span-3 pt-3 border-t border-slate-850 space-y-2">
               <h5 className="font-bold text-[10px] uppercase text-indigo-400 tracking-wider">Specifications</h5>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -374,6 +482,9 @@ export default function AdminInventory() {
                   { label: 'Processor', value: processor, set: setProcessor, ph: 'Intel i7 11th Gen' },
                   { label: 'Memory RAM', value: ram, set: setRam, ph: '16GB' },
                   { label: 'Storage', value: storage, set: setStorage, ph: '512GB SSD' },
+                  { label: 'Screen', value: screenSize, set: setScreenSize, ph: '15.6\" FHD' },
+                  { label: 'Graphics', value: gpu, set: setGpu, ph: 'RTX 3050' },
+                  { label: 'Operating system', value: os, set: setOs, ph: 'Windows 11 Pro' },
                 ].map((f) => (
                   <div key={f.label} className="space-y-1">
                     <label className="text-slate-400 block">{f.label}</label>
@@ -397,6 +508,7 @@ export default function AdminInventory() {
                     { label: 'Screen Pass', checked: screenPass, set: setScreenPass },
                     { label: 'Keyboard Pass', checked: keyboardPass, set: setKeyboardPass },
                     { label: 'Thermals Pass', checked: thermalsPass, set: setThermalsPass },
+                    { label: 'Ports Pass', checked: portsPass, set: setPortsPass },
                   ].map((c) => (
                     <label key={c.label} className="flex items-center gap-1.5 cursor-pointer">
                       <input type="checkbox" checked={c.checked} onChange={(e) => c.set(e.target.checked)} className="accent-indigo-500" />
@@ -495,13 +607,19 @@ export default function AdminInventory() {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => handleDelete(prod)}
-                            aria-label="Delete product"
-                            className="p-1.5 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {pendingReviews.has(prod.id) ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-bold uppercase tracking-wider">
+                              Pending review
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => handleDelete(prod)}
+                              aria-label="Delete product"
+                              className="p-1.5 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -559,6 +677,32 @@ export default function AdminInventory() {
               <div className="space-y-1">
                 <label className="text-slate-400 block">Stock</label>
                 <input type="number" value={editStock} onChange={(e) => setEditStock(Number(e.target.value))} className={inputClass} required />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-slate-400 block">Description</label>
+              <textarea
+                rows={2}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                className={`${inputClass} resize-none`}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Tags (comma separated)</label>
+                <input value={editTags} onChange={(e) => setEditTags(e.target.value)} className={inputClass} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Image URLs (one per line)</label>
+                <textarea
+                  rows={2}
+                  value={editImages}
+                  onChange={(e) => setEditImages(e.target.value)}
+                  className={`${inputClass} resize-none`}
+                />
               </div>
             </div>
 

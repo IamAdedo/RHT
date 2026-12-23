@@ -22,8 +22,8 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 │       │   │   └── track/          # Universal tracking hub
 │       │   ├── account/           # Protected customer area (orders, bookings,
 │       │   │                      #   addresses, settings) · noindex
-│       │   ├── admin/             # RBAC admin suite (dashboard, inventory,
-│       │   │                      #   repairs Kanban, solar pipeline)
+│       │   ├── admin/             # RBAC admin suite (sales, inventory, categories,
+│       │   │                      #   repairs, solar, trade-ins, reviews, users)
 │       │   ├── api/
 │       │   │   ├── auth/[...all]/  # Better Auth endpoint (sign-up/in, OAuth,
 │       │   │   │                  #   session, sign-out, password, profile)
@@ -89,7 +89,7 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 - **Repair intake** — Generates repair tickets and records fault details.
 - **Solar load calculator** — Appliance-based demand calculator that captures solar installation leads.
 - **Contextual WhatsApp widget** — Floating widget that pre-fills a message based on the current page (shop, track, solar, repairs).
-- **RBAC admin suite** — Role-gated `/admin/*` console with a role-simulation panel for: sales dashboard, inventory manager, repair Kanban board, and solar lead pipeline.
+- **RBAC admin suite** — Role-gated `/admin/*` console for: sales dashboard & telemetry, inventory manager (full CRUD with review gates), categories, repair Kanban, solar pipeline, trade-in desk, user/role management, and change reviews. Super admins hold every privilege; store managers' new listings, price changes and deletions wait for super-admin approval.
 
 ## Tech Stack
 
@@ -209,6 +209,8 @@ Defined once in [packages/db/src/schema.ts](packages/db/src/schema.ts) (with gen
 - **`repair_tickets`** — repairs with `repair_status` lifecycle.
 - **`solar_projects`** — solar leads/projects with `solar_status` lifecycle.
 - **`addresses`** — customer address book, scoped to the owning customer.
+- **`trade_in_quotes`** — device valuations submitted from the trade-in desk.
+- **`product_change_requests`** — review queue for store-manager catalog writes (create / price update / delete), approved or rejected by a super admin.
 - **`status_audit_logs`** — append-only audit trail for status transitions.
 
 **Roles (`user_role`):** `super_admin`, `sales_manager`, `repair_tech`, `solar_manager`, `customer`.

@@ -10,7 +10,9 @@ export interface Product {
   id: string;
   title: string;
   slug: string;
+  description?: string | null;
   category: string;
+  tags?: string[] | null;
   condition: ConditionType;
   price: number;
   stock_quantity: number;

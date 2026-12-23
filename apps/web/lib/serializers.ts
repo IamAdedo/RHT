@@ -2,6 +2,7 @@ import type { InferSelectModel } from 'drizzle-orm';
 import type {
   addresses,
   orders,
+  productChangeRequests,
   products,
   repairTickets,
   solarProjects,
@@ -23,6 +24,7 @@ type Solar = InferSelectModel<typeof solarProjects>;
 type AuditLog = InferSelectModel<typeof statusAuditLogs>;
 type Address = InferSelectModel<typeof addresses>;
 type TradeInQuote = InferSelectModel<typeof tradeInQuotes>;
+type DeletionRequest = InferSelectModel<typeof productChangeRequests>;
 
 /** Shape stored in the jsonb `guest_info` column of orders. */
 export interface OrderGuestInfo {
@@ -38,7 +40,9 @@ export function serializeProduct(p: Product) {
     id: p.id,
     title: p.title,
     slug: p.slug,
+    description: p.description,
     category: p.category,
+    tags: p.tags,
     condition: p.condition,
     price: Number(p.price),
     stock_quantity: p.stockQuantity,
@@ -147,5 +151,21 @@ export function serializeTradeInQuote(q: TradeInQuote) {
     status: q.status,
     notes: q.notes,
     created_at: q.createdAt,
+  };
+}
+
+export function serializeChangeRequest(r: DeletionRequest) {
+  return {
+    id: r.id,
+    request_type: r.requestType,
+    product_id: r.productId,
+    product_title: r.productTitle,
+    payload: r.payload,
+    requested_by: r.requestedBy,
+    status: r.status,
+    reviewed_by: r.reviewedBy,
+    notes: r.notes,
+    created_at: r.createdAt,
+    reviewed_at: r.reviewedAt,
   };
 }

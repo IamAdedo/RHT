@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Wrench, CheckCircle2, RefreshCw, AlertTriangle, ArrowRight, User, PlusCircle, MessageSquare, Search } from 'lucide-react';
+import { Wrench, CheckCircle2, RefreshCw, AlertTriangle, ArrowRight, User, PlusCircle, MessageSquare, Search, Plus, Trash2, X } from 'lucide-react';
 import StatCards from '@/components/admin/StatCards';
 
 interface RepairTicket {
@@ -70,6 +70,21 @@ export default function AdminRepairs() {
   const [notes, setNotes] = useState('');
   const [estimatedCost, setEstimatedCost] = useState(0);
   const [newStatus, setNewStatus] = useState('diagnosing');
+  const [editDevice, setEditDevice] = useState('');
+  const [editFault, setEditFault] = useState('');
+
+  // Create modal
+  const [newOpen, setNewOpen] = useState(false);
+  const [savingNew, setSavingNew] = useState(false);
+  const [newForm, setNewForm] = useState({
+    device: '',
+    fault: '',
+    name: '',
+    phone: '',
+    email: '',
+    status: 'submitted',
+    cost: '',
+  });
 
   const loadTickets = async () => {
     try {
@@ -99,6 +114,8 @@ export default function AdminRepairs() {
     setNotes('');
     setEstimatedCost(ticket.estimated_cost || 15000);
     setNewStatus(ticket.current_status);
+    setEditDevice(ticket.device_model);
+    setEditFault(ticket.fault_description);
   };
 
   const handleSaveDiagnostics = async (e: React.FormEvent) => {
@@ -114,6 +131,8 @@ export default function AdminRepairs() {
           id: selectedTicket.id,
           current_status: newStatus,
           estimated_cost: estimatedCost,
+          device_model: editDevice,
+          fault_description: editFault,
           notes,
         }),
       });
@@ -124,23 +143,65 @@ export default function AdminRepairs() {
       setTickets(
         tickets.map((t) =>
           t.id === selectedTicket.id
-            ? { ...t, current_status: newStatus, estimated_cost: estimatedCost }
+            ? {
+                ...t,
+                current_status: newStatus,
+                estimated_cost: estimatedCost,
+                device_model: editDevice,
+                fault_description: editFault,
+              }
             : t
         )
       );
-      
+
       alert(`Ticket ${selectedTicket.ticket_number} updated successfully.`);
-    } catch (err) {
-      console.warn('DB update failed. Altering local state for mockup demo.', err);
-      setTickets(
-        tickets.map((t) =>
-          t.id === selectedTicket.id
-            ? { ...t, current_status: newStatus, estimated_cost: estimatedCost }
-            : t
-        )
-      );
+    } catch (err: any) {
+      alert(err?.message || 'Could not update the ticket.');
     } finally {
       setSelectedTicket(null);
+    }
+  };
+
+  const handleDeleteTicket = async (ticket: RepairTicket) => {
+    if (!confirm(`Delete repair ticket ${ticket.ticket_number}? This cannot be undone.`)) return;
+    try {
+      const res = await fetch(`/api/repairs?id=${encodeURIComponent(ticket.id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete ticket');
+      setTickets((prev) => prev.filter((t) => t.id !== ticket.id));
+    } catch (err: any) {
+      alert(err?.message || 'Could not delete the ticket.');
+    }
+  };
+
+  const handleCreateTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newForm.device || !newForm.fault) {
+      alert('Device model and fault description are required.');
+      return;
+    }
+    setSavingNew(true);
+    try {
+      const res = await fetch('/api/repairs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_model: newForm.device,
+          fault_description: newForm.fault,
+          guest_info: { name: newForm.name, phone: newForm.phone, email: newForm.email },
+          current_status: newForm.status,
+          estimated_cost: newForm.cost || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create ticket');
+      setTickets((prev) => [data as RepairTicket, ...prev]);
+      setNewOpen(false);
+      setNewForm({ device: '', fault: '', name: '', phone: '', email: '', status: 'submitted', cost: '' });
+    } catch (err: any) {
+      alert(err?.message || 'Could not create the ticket.');
+    } finally {
+      setSavingNew(false);
     }
   };
 
@@ -184,6 +245,12 @@ export default function AdminRepairs() {
           Hardware Technician Repairs Kanban
         </h3>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setNewOpen(true)}
+            className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+          >
+            <Plus className="w-4 h-4" /> New ticket
+          </button>
           <div className="relative">
             <input
               value={search}
@@ -233,10 +300,20 @@ export default function AdminRepairs() {
                       onClick={() => handleOpenDiagnostics(ticket)}
                       className={`glass-panel p-3.5 rounded-lg border-l-4 ${col.color} hover:border-indigo-500/50 transition-all cursor-pointer space-y-2.5 text-left`}
                     >
-                      <div className="flex justify-between items-start">
+                      <div className="flex justify-between items-start gap-1">
                         <span className="font-mono font-bold text-[10px] text-indigo-400">
                           {ticket.ticket_number}
                         </span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteTicket(ticket);
+                          }}
+                          aria-label="Delete ticket"
+                          className="p-0.5 rounded text-slate-600 hover:text-rose-400 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       </div>
 
                       <h4 className="font-bold text-xs text-slate-200 line-clamp-1">
@@ -283,6 +360,25 @@ export default function AdminRepairs() {
             </div>
 
             <form onSubmit={handleSaveDiagnostics} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="text-slate-400 block font-semibold">Device Model</label>
+                <input
+                  value={editDevice}
+                  onChange={(e) => setEditDevice(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-slate-400 block font-semibold">Fault Description</label>
+                <textarea
+                  rows={2}
+                  value={editFault}
+                  onChange={(e) => setEditFault(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200 resize-none"
+                />
+              </div>
+
               <div className="space-y-1">
                 <label className="text-slate-400 block font-semibold">Update Status</label>
                 <select
@@ -338,6 +434,84 @@ export default function AdminRepairs() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Create ticket modal */}
+      {newOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateTicket}
+            className="glass-panel p-6 rounded-xl border border-emerald-500/20 max-w-lg w-full space-y-4 text-xs max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-sm text-slate-200">New repair ticket</h4>
+              <button type="button" onClick={() => setNewOpen(false)} className="text-slate-500 hover:text-slate-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1 col-span-2">
+                <label className="text-slate-400 block">Device model *</label>
+                <input
+                  value={newForm.device}
+                  onChange={(e) => setNewForm({ ...newForm, device: e.target.value })}
+                  placeholder="e.g. HP EliteBook 840 G7"
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200"
+                  required
+                />
+              </div>
+              <div className="space-y-1 col-span-2">
+                <label className="text-slate-400 block">Fault description *</label>
+                <textarea
+                  rows={2}
+                  value={newForm.fault}
+                  onChange={(e) => setNewForm({ ...newForm, fault: e.target.value })}
+                  placeholder="What is wrong with the device?"
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200 resize-none"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Customer name</label>
+                <input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Phone</label>
+                <input value={newForm.phone} onChange={(e) => setNewForm({ ...newForm, phone: e.target.value })} className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Email</label>
+                <input type="email" value={newForm.email} onChange={(e) => setNewForm({ ...newForm, email: e.target.value })} className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-400 block">Estimate (₦)</label>
+                <input type="number" value={newForm.cost} onChange={(e) => setNewForm({ ...newForm, cost: e.target.value })} className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200" />
+              </div>
+              <div className="space-y-1 col-span-2">
+                <label className="text-slate-400 block">Starting status</label>
+                <select value={newForm.status} onChange={(e) => setNewForm({ ...newForm, status: e.target.value })} className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-slate-200">
+                  <option value="submitted">Submitted</option>
+                  <option value="received">Received</option>
+                  <option value="diagnosing">Diagnosing</option>
+                  <option value="awaiting_approval">Awaiting Approval</option>
+                  <option value="repairing">Repairing</option>
+                  <option value="ready_for_pickup">Ready for Pickup</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewOpen(false)} className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 rounded">
+                Cancel
+              </button>
+              <button type="submit" disabled={savingNew} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded font-bold disabled:opacity-50">
+                {savingNew ? 'Creating...' : 'Create ticket'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

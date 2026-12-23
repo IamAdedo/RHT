@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { desc, eq } from 'drizzle-orm';
-import { getDb, products } from '@riva/db';
+import { and, desc, eq } from 'drizzle-orm';
+import { getDb, productChangeRequests, products, statusAuditLogs } from '@riva/db';
 import { requireStaff } from '@/lib/session';
 import { apiError, isUuid } from '@/lib/api';
 import { serializeProduct } from '@/lib/serializers';
+import { normalizeNewProduct, normalizeProductUpdates } from '@/lib/catalog-writes';
+
+/**
+ * Catalog API.
+ *
+ * Write rules (see productChangeRequests):
+ * - super_admin: every write applies immediately.
+ * - sales_manager ("store manager"): create, price change and delete become
+ *   review requests; other edits apply immediately.
+ */
 
 /**
  * GET /api/products          public, active products only
@@ -29,70 +39,115 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** POST /api/products  staff: create a catalog listing */
+/** POST /api/products  create a listing (reviewed when a store manager does it). */
 export async function POST(req: NextRequest) {
   try {
-    await requireStaff(['super_admin', 'sales_manager']);
+    const staff = await requireStaff(['super_admin', 'sales_manager']);
     const body = await req.json();
+    const values = normalizeNewProduct(body);
+    const db = getDb();
 
-    if (!body.title || !body.category || !body.condition || body.price == null) {
-      return NextResponse.json({ error: 'title, category, condition and price are required' }, { status: 400 });
+    if (staff.role !== 'super_admin') {
+      const [request] = await db
+        .insert(productChangeRequests)
+        .values({
+          requestType: 'create',
+          productTitle: values.title,
+          payload: values,
+          requestedBy: staff.id,
+        })
+        .returning();
+
+      await db.insert(statusAuditLogs).values({
+        entityId: request.id,
+        entityType: 'product',
+        status: 'creation_requested',
+        notes: `Creation of "${values.title}" requested by ${staff.email}; awaiting super admin review.`,
+        updatedBy: staff.id,
+      });
+
+      return NextResponse.json(
+        {
+          pendingReview: true,
+          requestId: request.id,
+          message: 'Product creation submitted for super admin review.',
+        },
+        { status: 202 }
+      );
     }
 
-    const slug =
-      body.slug ||
-      String(body.title)
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-
-    const db = getDb();
-    const [row] = await db
-      .insert(products)
-      .values({
-        title: body.title,
-        slug,
-        category: body.category,
-        condition: body.condition,
-        price: String(body.price),
-        stockQuantity: body.stock_quantity ?? 0,
-        specs: body.specs ?? null,
-        testingChecklist: body.testing_checklist ?? null,
-        images: body.images ?? [],
-        isActive: body.is_active ?? true,
-      })
-      .returning();
-
+    const [row] = await db.insert(products).values(values).returning();
     return NextResponse.json(serializeProduct(row), { status: 201 });
   } catch (err) {
     return apiError(err);
   }
 }
 
-/** PATCH /api/products  staff: update stock / active flag / details */
-export async function PATCH(req: NextRequest) {  try {
-    await requireStaff(['super_admin', 'sales_manager']);
+/** PATCH /api/products  edit a listing; price changes need review for store managers. */
+export async function PATCH(req: NextRequest) {
+  try {
+    const staff = await requireStaff(['super_admin', 'sales_manager']);
     const body = await req.json();
-    if (!isUuid(body.id)) return NextResponse.json({ error: 'A valid product id is required' }, { status: 400 });
-
-    const updates: Record<string, unknown> = {};
-    if (body.stock_quantity !== undefined) updates.stockQuantity = body.stock_quantity;
-    if (body.is_active !== undefined) updates.isActive = body.is_active;
-    if (body.title !== undefined) updates.title = body.title;
-    if (body.price !== undefined) updates.price = String(body.price);
-    if (body.category !== undefined) updates.category = body.category;
-    if (body.condition !== undefined) updates.condition = body.condition;
-    if (body.specs !== undefined) updates.specs = body.specs;
-    if (body.testing_checklist !== undefined) updates.testingChecklist = body.testing_checklist;
-    if (body.images !== undefined) updates.images = body.images;
-
-    if (Object.keys(updates).length === 0) {
-      return NextResponse.json({ error: 'No supported fields to update' }, { status: 400 });
+    if (!isUuid(body.id)) {
+      return NextResponse.json({ error: 'A valid product id is required' }, { status: 400 });
     }
 
     const db = getDb();
-    const [row] = await db.update(products).set(updates).where(eq(products.id, body.id)).returning();
-    if (!row) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    const [product] = await db.select().from(products).where(eq(products.id, body.id)).limit(1);
+    if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+
+    const updates = normalizeProductUpdates(body);
+
+    // Price changes by a store manager wait for a super admin.
+    let pendingPriceChange = false;
+    let requestId: string | undefined;
+    const requestedPrice = updates.price as string | undefined;
+
+    if (
+      requestedPrice !== undefined &&
+      Number(requestedPrice) !== Number(product.price) &&
+      staff.role !== 'super_admin'
+    ) {
+      const [request] = await db
+        .insert(productChangeRequests)
+        .values({
+          requestType: 'update',
+          productId: product.id,
+          productTitle: product.title,
+          payload: { price: requestedPrice },
+          requestedBy: staff.id,
+        })
+        .returning();
+
+      pendingPriceChange = true;
+      requestId = request.id;
+      delete updates.price;
+
+      await db.insert(statusAuditLogs).values({
+        entityId: product.id,
+        entityType: 'product',
+        status: 'price_change_requested',
+        notes: `Price change for "${product.title}" from ₦${Number(product.price).toLocaleString('en-NG')} to ₦${Number(requestedPrice).toLocaleString('en-NG')} requested by ${staff.email}; awaiting super admin review.`,
+        updatedBy: staff.id,
+      });
+    }
+
+    let row = product;
+    if (Object.keys(updates).length > 0) {
+      [row] = await db.update(products).set(updates).where(eq(products.id, product.id)).returning();
+    }
+
+    if (pendingPriceChange) {
+      return NextResponse.json(
+        {
+          pendingReview: true,
+          requestId,
+          message: 'Price change submitted for super admin review.',
+          product: serializeProduct(row),
+        },
+        { status: 202 }
+      );
+    }
 
     return NextResponse.json(serializeProduct(row));
   } catch (err) {
@@ -100,21 +155,76 @@ export async function PATCH(req: NextRequest) {  try {
   }
 }
 
-/** DELETE /api/products?id=...  staff: remove a catalog listing */
+/** DELETE /api/products?id=...  super_admin deletes now; store managers request a review. */
 export async function DELETE(req: NextRequest) {
   try {
-    await requireStaff(['super_admin', 'sales_manager']);
+    const staff = await requireStaff(['super_admin', 'sales_manager']);
     const id = req.nextUrl.searchParams.get('id');
     if (!isUuid(id)) return NextResponse.json({ error: 'A valid product id is required' }, { status: 400 });
 
     const db = getDb();
-    const deleted = await db
-      .delete(products)
-      .where(eq(products.id, id))
-      .returning({ id: products.id });
+    const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
+    if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
 
-    if (deleted.length === 0) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-    return NextResponse.json({ success: true });
+    // Higher ops: delete now, keep the audit trail.
+    if (staff.role === 'super_admin') {
+      await db.delete(products).where(eq(products.id, id));
+      await db.insert(statusAuditLogs).values({
+        entityId: product.id,
+        entityType: 'product',
+        status: 'deleted',
+        notes: `Product "${product.title}" deleted by super admin (${staff.email}).`,
+        updatedBy: staff.id,
+      });
+      return NextResponse.json({ success: true, deleted: true });
+    }
+
+    // Store manager: request a review instead of deleting.
+    const [existing] = await db
+      .select({ id: productChangeRequests.id })
+      .from(productChangeRequests)
+      .where(
+        and(
+          eq(productChangeRequests.productId, id),
+          eq(productChangeRequests.status, 'pending')
+        )
+      )
+      .limit(1);
+
+    if (existing) {
+      return NextResponse.json(
+        {
+          success: true,
+          pendingReview: true,
+          requestId: existing.id,
+          message: 'A review for this product is already pending.',
+        },
+        { status: 202 }
+      );
+    }
+
+    const [request] = await db
+      .insert(productChangeRequests)
+      .values({
+        requestType: 'delete',
+        productId: product.id,
+        productTitle: product.title,
+        requestedBy: staff.id,
+      })
+      .returning();
+
+    await db.insert(statusAuditLogs).values({
+      entityId: product.id,
+      entityType: 'product',
+      status: 'deletion_requested',
+      notes: `Deletion requested for "${product.title}" by ${staff.email}; awaiting super admin review.`,
+      updatedBy: staff.id,
+    });
+
+    return NextResponse.json(
+      { success: true, pendingReview: true, requestId: request.id, message: 'Deletion submitted for review.' },
+      { status: 202 }
+    );
   } catch (err) {
     return apiError(err);
   }
