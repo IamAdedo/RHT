@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteConfig.url}`, lastModified: now, changeFrequency: 'daily', priority: 1 },
     { url: `${siteConfig.url}/shop`, lastModified: now, changeFrequency: 'daily', priority: 0.9 },
     { url: `${siteConfig.url}/solar`, lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${siteConfig.url}/solar-check`, lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${siteConfig.url}/trade-in`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${siteConfig.url}/repairs`, lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${siteConfig.url}/track`, lastModified: now, changeFrequency: 'yearly', priority: 0.4 },

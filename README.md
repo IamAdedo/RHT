@@ -17,6 +17,7 @@ The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via
 │       │   │   ├── shop/           # Catalog + [slug] product detail pages
 │       │   │   ├── repairs/        # Repair intake form
 │       │   │   ├── solar/          # Solar load calculator & lead form
+│       │   │   ├── solar-check/    # Solar quote checker (carry, battery, panels)
 │       │   │   ├── trade-in/       # Trade-in desk (device valuation)
 │       │   │   └── track/          # Universal tracking hub
 │       │   ├── account/           # Protected customer area (orders, bookings,

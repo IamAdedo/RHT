@@ -145,6 +145,23 @@ export default function SolarPage() {
         </p>
       </div>
 
+      {/* Quote checker CTA */}
+      <div className="glass-panel p-5 rounded-xl border border-indigo-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold text-slate-200">Already have a solar quote from an installer?</p>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Check it before you pay: inverter size, battery night hours, panels in the rainy season.
+          </p>
+        </div>
+        <Link
+          href="/solar-check"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold transition-all shrink-0"
+        >
+          Open the quote checker
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+
       {submittedProject ? (
         /* Success screen */
         <div className="max-w-lg mx-auto glass-panel p-8 rounded-2xl border border-amber-500/20 text-center space-y-6">
