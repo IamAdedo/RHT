@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { Wrench, ShieldCheck, ClipboardCheck, ArrowRight, RefreshCw, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 
@@ -27,47 +26,24 @@ export default function RepairsPage() {
       setLoading(true);
       setError(null);
 
-      // Generate Ticket Number: REP-YEAR-RANDOM
-      const year = new Date().getFullYear();
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      const ticketNumber = `REP-${year}-${rand}`;
-
-      // Link to the account if signed in; otherwise it's a guest ticket.
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      // Insert Repair Ticket into Supabase
-      const { data, error: sbError } = await supabase
-        .from('repair_tickets')
-        .insert({
-          ticket_number: ticketNumber,
-          customer_id: user?.id ?? null,
+      // The API generates the ticket number and links the ticket to the
+      // signed-in account when there is a session; guests still work.
+      const res = await fetch('/api/repairs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           device_model: deviceModel,
           fault_description: faultDescription,
           guest_info: { name, email, phone },
-          current_status: 'submitted',
-        })
-        .select()
-        .single();
-
-      if (sbError) throw sbError;
-
-      // Add Initial Audit Log Entry
-      await supabase.from('status_audit_logs').insert({
-        entity_id: data.id,
-        entity_type: 'repair',
-        status: 'submitted',
-        notes: 'Repair booking ticket created and queued for technician diagnostic inspection.',
+        }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create the repair ticket.');
 
-      setSubmittedTicket(ticketNumber);
+      setSubmittedTicket(data.ticket_number as string);
     } catch (err: any) {
       console.error('Error submitting repair ticket:', err);
-      // Even if Supabase database initial sync is not ready, mock-generate a local ticket for demo
-      const year = new Date().getFullYear();
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      setSubmittedTicket(`REP-${year}-${rand}`);
+      setError(err?.message || 'Something went wrong while creating your ticket. Please try again.');
     } finally {
       setLoading(false);
     }

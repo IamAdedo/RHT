@@ -138,11 +138,11 @@ export const products = pgTable(
     category: text('category').notNull(), // 'Laptops' | 'Accessories' | 'Solar Inverters' | 'Batteries'
     condition: productConditionEnum('condition').notNull(),
     price: numeric('price', { precision: 12, scale: 2 }).notNull(),
-    stockQuantity: integer('stock_quantity').default(0),
+    stockQuantity: integer('stock_quantity').default(0).notNull(),
     specs: jsonb('specs'), // { ram, storage, processor, battery_health }
     testingChecklist: jsonb('testing_checklist'), // { screen, keyboard, thermals, ports }
     images: text('images').array().notNull(),
-    isActive: boolean('is_active').default(true),
+    isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_products_category_condition').on(table.category, table.condition)]
@@ -159,7 +159,7 @@ export const orders = pgTable(
     paymentGateway: text('payment_gateway').notNull(), // 'paystack' | 'monnify'
     paymentReference: text('payment_reference').unique(),
     fulfillmentType: text('fulfillment_type').notNull(), // 'delivery' | 'in_store_pickup'
-    currentStatus: orderStatusEnum('current_status').default('pending_payment'),
+    currentStatus: orderStatusEnum('current_status').default('pending_payment').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_orders_customer_id').on(table.customerId)]
@@ -176,7 +176,7 @@ export const repairTickets = pgTable(
     faultDescription: text('fault_description').notNull(),
     estimatedCost: numeric('estimated_cost', { precision: 12, scale: 2 }),
     assignedTechId: text('assigned_tech_id').references(() => user.id),
-    currentStatus: repairStatusEnum('current_status').default('submitted'),
+    currentStatus: repairStatusEnum('current_status').default('submitted').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [
@@ -195,7 +195,7 @@ export const solarProjects = pgTable(
     propertyType: text('property_type').notNull(), // 'Residential' | 'Commercial'
     powerLoadAppliances: jsonb('power_load_appliances').notNull(),
     recommendedKva: text('recommended_kva'),
-    currentStatus: solarStatusEnum('current_status').default('lead_received'),
+    currentStatus: solarStatusEnum('current_status').default('lead_received').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_solar_projects_customer_id').on(table.customerId)]
@@ -228,7 +228,7 @@ export const addresses = pgTable(
     street: text('street').notNull(),
     city: text('city').notNull(),
     state: text('state'),
-    isDefault: boolean('is_default').default(false),
+    isDefault: boolean('is_default').default(false).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_addresses_customer_id').on(table.customerId)]

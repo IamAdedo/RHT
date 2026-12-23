@@ -1,6 +1,9 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { desc, eq } from 'drizzle-orm';
 import { Package, ArrowUpRight, Inbox } from 'lucide-react';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getDb, orders } from '@riva/db';
+import { auth } from '@/lib/auth';
 import { formatNaira, formatDate, prettifyStatus, statusTone } from '@/lib/format';
 
 interface OrderRow {
@@ -9,28 +12,35 @@ interface OrderRow {
   total_amount: number | null;
   fulfillment_type: string | null;
   current_status: string;
-  created_at: string;
+  created_at: string | Date | null;
   guest_info: { phone?: string } | null;
 }
 
 export default async function AccountOrdersPage() {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return null;
 
-  const [{ data: orders }, { data: profile }] = await Promise.all([
-    supabase
-      .from('orders')
-      .select('id, tracking_number, total_amount, fulfillment_type, current_status, created_at, guest_info')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
-    supabase.from('profiles').select('phone_number').eq('id', user.id).single(),
-  ]);
+  const db = getDb();
+  const rawOrders = await db
+    .select({
+      id: orders.id,
+      tracking_number: orders.trackingNumber,
+      total_amount: orders.totalAmount,
+      fulfillment_type: orders.fulfillmentType,
+      current_status: orders.currentStatus,
+      created_at: orders.createdAt,
+      guest_info: orders.guestInfo,
+    })
+    .from(orders)
+    .where(eq(orders.customerId, session.user.id))
+    .orderBy(desc(orders.createdAt));
 
-  const rows = (orders ?? []) as OrderRow[];
-  const fallbackPhone = profile?.phone_number ?? '';
+  const rows: OrderRow[] = rawOrders.map((o) => ({
+    ...o,
+    total_amount: o.total_amount === null ? null : Number(o.total_amount),
+    guest_info: o.guest_info as { phone?: string } | null,
+  }));
+  const fallbackPhone = session.user.phoneNumber ?? '';
 
   return (
     <div className="space-y-6">

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { MapPin, Plus, Pencil, Trash2, Star, RefreshCw, AlertCircle, X, Check } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 
 interface Address {
   id: string;
@@ -29,7 +28,6 @@ const inputClass =
   'w-full text-sm bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors';
 
 export default function AddressesPage() {
-  const [userId, setUserId] = useState<string | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,27 +38,18 @@ export default function AddressesPage() {
   const [form, setForm] = useState(EMPTY_FORM);
 
   const fetchAddresses = useCallback(async () => {
-    const { data, error: sbError } = await supabase
-      .from('addresses')
-      .select('id, label, recipient_name, phone_number, street, city, state, is_default')
-      .order('is_default', { ascending: false })
-      .order('created_at', { ascending: false });
-    if (sbError) {
-      setError(sbError.message);
+    const res = await fetch('/api/addresses');
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Could not load your addresses.');
     } else {
-      setAddresses((data ?? []) as Address[]);
+      setAddresses(data as Address[]);
     }
     setLoading(false);
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      setUserId(user?.id ?? null);
-      await fetchAddresses();
-    })();
+    fetchAddresses();
   }, [fetchAddresses]);
 
   const openAdd = () => {
@@ -93,10 +82,6 @@ export default function AddressesPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId) {
-      setError('Your session has expired. Please sign in again.');
-      return;
-    }
     if (!form.recipient_name || !form.phone_number || !form.street || !form.city) {
       setError('Please fill in the recipient, phone, street and city.');
       return;
@@ -116,23 +101,15 @@ export default function AddressesPage() {
         is_default: form.is_default,
       };
 
-      // Only one default per customer: clear the others first if this one is default.
-      if (payload.is_default) {
-        await supabase.from('addresses').update({ is_default: false }).eq('customer_id', userId);
-      }
-
-      if (editingId) {
-        const { error: sbError } = await supabase
-          .from('addresses')
-          .update(payload)
-          .eq('id', editingId);
-        if (sbError) throw sbError;
-      } else {
-        const { error: sbError } = await supabase
-          .from('addresses')
-          .insert({ ...payload, customer_id: userId });
-        if (sbError) throw sbError;
-      }
+      // The API scopes the write to the signed-in user and clears any other
+      // default address when this one is marked default.
+      const res = await fetch('/api/addresses', {
+        method: editingId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingId ? { id: editingId, ...payload } : payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save the address.');
 
       await fetchAddresses();
       closeForm();
@@ -145,24 +122,25 @@ export default function AddressesPage() {
 
   const handleDelete = async (id: string) => {
     setError(null);
-    const { error: sbError } = await supabase.from('addresses').delete().eq('id', id);
-    if (sbError) {
-      setError(sbError.message);
+    const res = await fetch(`/api/addresses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Could not delete the address.');
       return;
     }
     setAddresses((prev) => prev.filter((a) => a.id !== id));
   };
 
   const handleSetDefault = async (id: string) => {
-    if (!userId) return;
     setError(null);
-    await supabase.from('addresses').update({ is_default: false }).eq('customer_id', userId);
-    const { error: sbError } = await supabase
-      .from('addresses')
-      .update({ is_default: true })
-      .eq('id', id);
-    if (sbError) {
-      setError(sbError.message);
+    const res = await fetch('/api/addresses', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, is_default: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Could not set the default address.');
       return;
     }
     fetchAddresses();

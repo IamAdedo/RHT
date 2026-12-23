@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { BarChart3, TrendingUp, Laptop, Sun, Wrench, RefreshCw, AlertTriangle, ShieldCheck, ClipboardList } from 'lucide-react';
 
 interface Order {
@@ -67,12 +66,9 @@ export default function AdminDashboard() {
   const loadOrders = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const res = await fetch('/api/orders');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load orders');
       if (data && data.length > 0) {
         setOrders(data as Order[]);
       } else {
@@ -93,21 +89,14 @@ export default function AdminDashboard() {
   const handleStatusChange = async (orderId: string, trackingNumber: string, newStatus: string) => {
     try {
       setUpdatingId(orderId);
-      
-      const { error } = await supabase
-        .from('orders')
-        .update({ current_status: newStatus })
-        .eq('id', orderId);
 
-      if (error) throw error;
-
-      // Log status transition
-      await supabase.from('status_audit_logs').insert({
-        entity_id: orderId,
-        entity_type: 'order',
-        status: newStatus,
-        notes: `Order status manually overrode by sales manager to ${newStatus.toUpperCase().replace(/_/g, ' ')}.`,
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: orderId, current_status: newStatus }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update order');
 
       // Update state local
       setOrders(orders.map((ord) => (ord.id === orderId ? { ...ord, current_status: newStatus } : ord)));

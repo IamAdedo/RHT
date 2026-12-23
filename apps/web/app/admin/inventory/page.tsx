@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { Plus, Package, Edit3, Trash2, CheckCircle2, XCircle, RefreshCw, Layers } from 'lucide-react';
 import ConditionBadge, { ConditionType } from '@/components/ConditionBadge';
 import { Product } from '@/components/ProductCard';
@@ -68,8 +67,9 @@ export default function AdminInventory() {
   const loadProducts = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase.from('products').select('*');
-      if (error) throw error;
+      const res = await fetch('/api/products?all=1');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load products');
       if (data && data.length > 0) {
         setProducts(data as Product[]);
       } else {
@@ -90,8 +90,13 @@ export default function AdminInventory() {
   const handleUpdateStock = async (productId: string, newStock: number) => {
     if (newStock < 0) return;
     try {
-      const { error } = await supabase.from('products').update({ stock_quantity: newStock }).eq('id', productId);
-      if (error) throw error;
+      const res = await fetch('/api/products', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: productId, stock_quantity: newStock }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update stock');
       setProducts(products.map((p) => (p.id === productId ? { ...p, stock_quantity: newStock } : p)));
     } catch (err) {
       // Local state fallback update
@@ -127,8 +132,13 @@ export default function AdminInventory() {
     };
 
     try {
-      const { data, error } = await supabase.from('products').insert(newProd).select().single();
-      if (error) throw error;
+      const res = await fetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newProd),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create product');
       setProducts([data as Product, ...products]);
       alert('Product created successfully in database!');
     } catch (err) {

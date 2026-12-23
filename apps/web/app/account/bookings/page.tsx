@@ -1,6 +1,9 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { desc, eq } from 'drizzle-orm';
 import { Wrench, Sun, ArrowUpRight, Inbox } from 'lucide-react';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getDb, repairTickets, solarProjects } from '@riva/db';
+import { auth } from '@/lib/auth';
 import { formatNaira, formatDate, prettifyStatus, statusTone } from '@/lib/format';
 
 interface RepairRow {
@@ -9,7 +12,7 @@ interface RepairRow {
   device_model: string;
   estimated_cost: number | null;
   current_status: string;
-  created_at: string;
+  created_at: string | Date | null;
   guest_info: { phone?: string } | null;
 }
 
@@ -17,36 +20,57 @@ interface SolarRow {
   id: string;
   project_number: string;
   property_type: string;
-  recommended_kva: number | null;
+  recommended_kva: string | null;
   current_status: string;
-  created_at: string;
+  created_at: string | Date | null;
   guest_info: { phone?: string } | null;
 }
 
 export default async function AccountBookingsPage() {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return null;
+  const userId = session.user.id;
 
-  const [{ data: repairs }, { data: solar }, { data: profile }] = await Promise.all([
-    supabase
-      .from('repair_tickets')
-      .select('id, ticket_number, device_model, estimated_cost, current_status, created_at, guest_info')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('solar_projects')
-      .select('id, project_number, property_type, recommended_kva, current_status, created_at, guest_info')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
-    supabase.from('profiles').select('phone_number').eq('id', user.id).single(),
+  const db = getDb();
+  const [repairs, solar] = await Promise.all([
+    db
+      .select({
+        id: repairTickets.id,
+        ticket_number: repairTickets.ticketNumber,
+        device_model: repairTickets.deviceModel,
+        estimated_cost: repairTickets.estimatedCost,
+        current_status: repairTickets.currentStatus,
+        created_at: repairTickets.createdAt,
+        guest_info: repairTickets.guestInfo,
+      })
+      .from(repairTickets)
+      .where(eq(repairTickets.customerId, userId))
+      .orderBy(desc(repairTickets.createdAt)),
+    db
+      .select({
+        id: solarProjects.id,
+        project_number: solarProjects.projectNumber,
+        property_type: solarProjects.propertyType,
+        recommended_kva: solarProjects.recommendedKva,
+        current_status: solarProjects.currentStatus,
+        created_at: solarProjects.createdAt,
+        guest_info: solarProjects.guestInfo,
+      })
+      .from(solarProjects)
+      .where(eq(solarProjects.customerId, userId))
+      .orderBy(desc(solarProjects.createdAt)),
   ]);
 
-  const repairRows = (repairs ?? []) as RepairRow[];
-  const solarRows = (solar ?? []) as SolarRow[];
-  const fallbackPhone = profile?.phone_number ?? '';
+  const repairRows: RepairRow[] = repairs.map((r) => ({
+    ...r,
+    estimated_cost: r.estimated_cost === null ? null : Number(r.estimated_cost),
+    guest_info: r.guest_info as { phone?: string } | null,
+  }));
+  const solarRows: SolarRow[] = solar.map((s) => ({
+    ...s,
+    guest_info: s.guest_info as { phone?: string } | null,
+  }));
+  const fallbackPhone = session.user.phoneNumber ?? '';
 
   const trackHref = (ref: string, phone: string) =>
     `/track?id=${encodeURIComponent(ref)}&phone=${encodeURIComponent(phone)}`;

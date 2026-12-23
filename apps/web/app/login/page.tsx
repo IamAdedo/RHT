@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogIn, RefreshCw, AlertCircle, Mail, Lock } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -46,8 +46,12 @@ export default function LoginPage() {
     try {
       setLoading(true);
       setError(null);
-      const { error: sbError } = await supabase.auth.signInWithPassword({ email, password });
-      if (sbError) throw sbError;
+      const { error: authError } = await authClient.signIn.email({
+        email,
+        password,
+        callbackURL: redirectTo,
+      });
+      if (authError) throw new Error(authError.message || 'Unable to sign in.');
       router.push(redirectTo);
       router.refresh();
     } catch (err: any) {
@@ -60,12 +64,11 @@ export default function LoginPage() {
     try {
       setGoogleLoading(true);
       setError(null);
-      const callback = `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(redirectTo)}`;
-      const { error: sbError } = await supabase.auth.signInWithOAuth({
+      const { error: authError } = await authClient.signIn.social({
         provider: 'google',
-        options: { redirectTo: callback },
+        callbackURL: redirectTo,
       });
-      if (sbError) throw sbError;
+      if (authError) throw new Error(authError.message || 'Google sign-in is unavailable right now.');
       // On success the browser is redirected to Google, so nothing else runs here.
     } catch (err: any) {
       setError(err?.message || 'Google sign-in is unavailable right now.');

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { Sun, ClipboardList, CheckCircle2, RefreshCw, Eye, Calendar, PlusCircle } from 'lucide-react';
 
 interface SolarProject {
@@ -74,12 +73,9 @@ export default function AdminSolar() {
   const loadProjects = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('solar_projects')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const res = await fetch('/api/solar');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load solar leads');
       if (data && data.length > 0) {
         setProjects(data as SolarProject[]);
       } else {
@@ -110,20 +106,13 @@ export default function AdminSolar() {
     try {
       setUpdatingId(selectedProject.id);
 
-      const { error } = await supabase
-        .from('solar_projects')
-        .update({ current_status: newStatus })
-        .eq('id', selectedProject.id);
-
-      if (error) throw error;
-
-      // Log status transition
-      await supabase.from('status_audit_logs').insert({
-        entity_id: selectedProject.id,
-        entity_type: 'solar',
-        status: newStatus,
-        notes: `Solar project manager update: ${notes || 'Status changed.'}`,
+      const res = await fetch('/api/solar', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selectedProject.id, current_status: newStatus, notes }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update solar lead');
 
       // Update local state
       setProjects(

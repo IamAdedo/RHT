@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ChevronLeft, ShoppingCart, ShieldAlert, Cpu, Heart, Check, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
 import { useCartStore } from '@/lib/store/cartStore';
 import ConditionBadge, { ConditionType } from '@/components/ConditionBadge';
 import InspectionChecklist from '@/components/InspectionChecklist';
@@ -93,21 +92,11 @@ export default function ProductDetailPage() {
     async function loadProduct() {
       try {
         setLoading(true);
-        const { data, error: sbError } = await supabase
-          .from('products')
-          .select('*')
-          .eq('slug', slug)
-          .single();
+        const res = await fetch(`/api/products/${encodeURIComponent(slug)}`);
+        const data = await res.json();
 
-        if (sbError) throw sbError;
-
-        if (data) {
-          setProduct(data as Product);
-        } else {
-          // Check mock backup
-          const backup = BACKUP_PRODUCTS.find((p) => p.slug === slug);
-          setProduct(backup || null);
-        }
+        if (!res.ok) throw new Error(data.error || 'Product not found');
+        setProduct(data as Product);
       } catch (err) {
         const backup = BACKUP_PRODUCTS.find((p) => p.slug === slug);
         setProduct(backup || null);

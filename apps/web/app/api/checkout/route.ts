@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getDb, orders, statusAuditLogs } from '@riva/db';
+import { getSession } from '@/lib/session';
 
 // Monnify Token Cache
 let cachedToken: string | null = null;
@@ -67,41 +67,34 @@ export async function POST(req: NextRequest) {
     // up under /account. Guest checkout still works — customer_id stays null.
     let customerId: string | null = null;
     try {
-      const supabase = await createServerSupabase();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      customerId = user?.id ?? null;
+      const session = await getSession();
+      customerId = session?.user?.id ?? null;
     } catch {
       // No session / cookie access — proceed as a guest order.
     }
 
-    // Insert Order as pending_payment
-    const { data: order, error: orderError } = await supabaseAdmin
-      .from('orders')
-      .insert({
-        tracking_number: trackingNumber,
-        customer_id: customerId,
-        guest_info: { name, email, phone, delivery_address: deliveryAddress, items },
-        total_amount: totalAmount,
-        payment_gateway: paymentGateway,
-        fulfillment_type: fulfillmentType,
-        current_status: 'pending_payment',
-      })
-      .select()
-      .single();
+    const db = getDb();
 
-    if (orderError) {
-      console.error('Database error saving order:', orderError);
-      return NextResponse.json({ error: 'Database failed to register order' }, { status: 500 });
-    }
+    // Insert order as pending_payment
+    const [order] = await db
+      .insert(orders)
+      .values({
+        trackingNumber,
+        customerId,
+        guestInfo: { name, email, phone, delivery_address: deliveryAddress, items },
+        totalAmount: String(totalAmount),
+        paymentGateway,
+        fulfillmentType,
+        currentStatus: 'pending_payment',
+      })
+      .returning();
 
     // Log initial audit trail
-    await supabaseAdmin.from('status_audit_logs').insert({
-      entity_id: order.id,
-      entity_type: 'order',
+    await db.insert(statusAuditLogs).values({
+      entityId: order.id,
+      entityType: 'order',
       status: 'pending_payment',
-      notes: `Order created. Awaiting payment validation via ${paymentGateway.toUpperCase()}.`,
+      notes: `Order created. Awaiting payment validation via ${String(paymentGateway).toUpperCase()}.`,
     });
 
     // If Monnify, attempt to generate virtual account details

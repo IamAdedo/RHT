@@ -1,59 +1,26 @@
-import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getSessionCookie } from 'better-auth/cookies';
 
 /**
  * Proxy (formerly "middleware" — renamed in Next.js 16, runs on the Node runtime).
- * Two jobs on every matched request:
- *   1. Refresh the Supabase auth session and write the rotated cookies onto the
- *      response so server components see a valid session.
- *   2. Gate the customer account area: unauthenticated visitors to `/account*`
- *      are redirected to `/login?redirect=<path>`.
  *
- * Cookie handling follows the @supabase/ssr pattern: mirror cookies onto both the
- * request (for any downstream read this pass) and a freshly-created response.
+ * Gates the customer account area: visitors without a session cookie are
+ * redirected to `/login?redirect=<path>`. This is an optimistic check only
+ * (cookie presence); the `/account` layout and API routes re-validate the
+ * session against the database with Better Auth.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const sessionCookie = getSessionCookie(request);
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options)
-          );
-        },
-      },
-    }
-  );
-
-  // IMPORTANT: getUser() revalidates the token with Supabase (not just decodes it)
-  // and triggers the cookie refresh above. Do not add logic between this and the
-  // response return that could short-circuit the refresh.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user && request.nextUrl.pathname.startsWith('/account')) {
+  if (!sessionCookie && request.nextUrl.pathname.startsWith('/account')) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = '/login';
     redirectUrl.search = '';
     redirectUrl.searchParams.set('redirect', request.nextUrl.pathname);
-
-    const redirect = NextResponse.redirect(redirectUrl);
-    // Carry any refreshed session cookies onto the redirect response.
-    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
-    return redirect;
+    return NextResponse.redirect(redirectUrl);
   }
 
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { LogOut, UserCircle } from 'lucide-react';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { auth } from '@/lib/auth';
 import AccountNav from './AccountNav';
 
 export const metadata: Metadata = {
@@ -11,23 +12,15 @@ export const metadata: Metadata = {
 };
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const session = await auth.api.getSession({ headers: await headers() });
 
   // Belt-and-braces with the proxy gate: never render the shell without a user.
-  if (!user) {
+  if (!session?.user) {
     redirect('/login?redirect=/account');
   }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, phone_number')
-    .eq('id', user.id)
-    .single();
-
-  const displayName = profile?.full_name || user.email?.split('@')[0] || 'there';
+  const user = session.user;
+  const displayName = user.name || user.email?.split('@')[0] || 'there';
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 sm:px-6 lg:px-8">
@@ -48,7 +41,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-200 truncate">
-                  {profile?.full_name || 'RIVA HNTR Customer'}
+                  {user.name || 'RIVA HNTR Customer'}
                 </p>
                 <p className="text-xs text-slate-500 truncate">{user.email}</p>
               </div>

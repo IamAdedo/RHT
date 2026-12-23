@@ -9,8 +9,8 @@ export function formatNaira(amount: number | null | undefined): string {
   return `₦${value.toLocaleString('en-NG')}`;
 }
 
-/** Short human date, e.g. "12 Aug 2026". */
-export function formatDate(iso: string | null | undefined): string {
+/** Short human date, e.g. "12 Aug 2026". Accepts ISO strings or Date objects. */
+export function formatDate(iso: string | Date | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -18,7 +18,7 @@ export function formatDate(iso: string | null | undefined): string {
 }
 
 /** Date + time, e.g. "12 Aug 2026, 14:30". */
-export function formatDateTime(iso: string | null | undefined): string {
+export function formatDateTime(iso: string | Date | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';

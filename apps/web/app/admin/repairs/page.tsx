@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import { Wrench, CheckCircle2, RefreshCw, AlertTriangle, ArrowRight, User, PlusCircle, MessageSquare } from 'lucide-react';
 
 interface RepairTicket {
@@ -73,19 +72,16 @@ export default function AdminRepairs() {
   const loadTickets = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('repair_tickets')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const res = await fetch('/api/repairs');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load repair tickets');
       if (data && data.length > 0) {
         setTickets(data as RepairTicket[]);
       } else {
         setTickets(MOCK_REPAIRS);
       }
     } catch (err) {
-      console.warn('Unable to query repair tickets from Supabase. Loading fallbacks.');
+      console.warn('Unable to query repair tickets from the API. Loading fallbacks.');
       setTickets(MOCK_REPAIRS);
     } finally {
       setLoading(false);
@@ -108,24 +104,19 @@ export default function AdminRepairs() {
     if (!selectedTicket) return;
 
     try {
-      // Update Repair ticket in DB
-      const { error } = await supabase
-        .from('repair_tickets')
-        .update({
+      // Update the repair ticket and append the technician log server-side.
+      const res = await fetch('/api/repairs', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: selectedTicket.id,
           current_status: newStatus,
           estimated_cost: estimatedCost,
-        })
-        .eq('id', selectedTicket.id);
-
-      if (error) throw error;
-
-      // Add audit log
-      await supabase.from('status_audit_logs').insert({
-        entity_id: selectedTicket.id,
-        entity_type: 'repair',
-        status: newStatus,
-        notes: `Technician log: ${notes || 'Status updated.'}. Estimated repair charge: ₦${estimatedCost.toLocaleString('en-NG')}.`,
+          notes,
+        }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
 
       // Update local state
       setTickets(

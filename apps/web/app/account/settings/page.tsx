@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Settings, User, Phone, Mail, Lock, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 const inputClass =
   'w-full text-sm bg-slate-900 border border-slate-800 rounded-lg py-2.5 pl-9 pr-4 text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors';
@@ -16,6 +16,7 @@ export default function SettingsPage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
@@ -23,20 +24,11 @@ export default function SettingsPage() {
 
   useEffect(() => {
     (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        setEmail(user.email ?? '');
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('full_name, phone_number')
-          .eq('id', user.id)
-          .single();
-        if (profile) {
-          setFullName(profile.full_name ?? '');
-          setPhone(profile.phone_number ?? '');
-        }
+      const { data } = await authClient.getSession();
+      if (data?.user) {
+        setEmail(data.user.email ?? '');
+        setFullName(data.user.name ?? '');
+        setPhone(data.user.phoneNumber ?? '');
       }
       setLoading(false);
     })();
@@ -51,16 +43,11 @@ export default function SettingsPage() {
     }
     try {
       setSavingProfile(true);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error('Your session has expired. Please sign in again.');
-
-      const { error: sbError } = await supabase
-        .from('profiles')
-        .update({ full_name: fullName.trim(), phone_number: phone.trim() })
-        .eq('id', user.id);
-      if (sbError) throw sbError;
+      const { error: authError } = await authClient.updateUser({
+        name: fullName.trim(),
+        phoneNumber: phone.trim(),
+      });
+      if (authError) throw new Error(authError.message || 'Could not update your profile.');
       setProfileMsg({ type: 'ok', text: 'Profile updated.' });
     } catch (err: any) {
       setProfileMsg({ type: 'err', text: err?.message || 'Could not update your profile.' });
@@ -72,6 +59,10 @@ export default function SettingsPage() {
   const handlePasswordSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordMsg(null);
+    if (!currentPassword) {
+      setPasswordMsg({ type: 'err', text: 'Enter your current password.' });
+      return;
+    }
     if (password.length < 6) {
       setPasswordMsg({ type: 'err', text: 'Password must be at least 6 characters.' });
       return;
@@ -82,8 +73,13 @@ export default function SettingsPage() {
     }
     try {
       setSavingPassword(true);
-      const { error: sbError } = await supabase.auth.updateUser({ password });
-      if (sbError) throw sbError;
+      const { error: authError } = await authClient.changePassword({
+        currentPassword,
+        newPassword: password,
+        revokeOtherSessions: true,
+      });
+      if (authError) throw new Error(authError.message || 'Could not change your password.');
+      setCurrentPassword('');
       setPassword('');
       setConfirmPassword('');
       setPasswordMsg({ type: 'ok', text: 'Password changed.' });
@@ -198,6 +194,21 @@ export default function SettingsPage() {
             {passwordMsg.text}
           </div>
         )}
+
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-slate-400 block">Current Password</label>
+          <div className="relative">
+            <input
+              type="password"
+              placeholder="Your current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className={inputClass}
+              required
+            />
+            <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+          </div>
+        </div>
 
         <div className="space-y-1">
           <label className="text-xs font-semibold text-slate-400 block">New Password</label>

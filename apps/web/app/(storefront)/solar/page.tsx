@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
 import { Sun, ShieldCheck, ClipboardCheck, ArrowRight, RefreshCw, AlertCircle, Trash2, Plus } from 'lucide-react';
 import Link from 'next/link';
 
@@ -109,48 +108,25 @@ export default function SolarPage() {
       setLoading(true);
       setError(null);
 
-      // Generate SOL-YEAR-RANDOM
-      const year = new Date().getFullYear();
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      const projectNumber = `SOL-${year}-${rand}`;
-
-      // Link to the account if signed in; otherwise it's a guest lead.
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      // Insert Solar Lead into Supabase
-      const { data, error: sbError } = await supabase
-        .from('solar_projects')
-        .insert({
-          project_number: projectNumber,
-          customer_id: user?.id ?? null,
+      // The API generates the project number and links the lead to the
+      // signed-in account when there is a session; guests still work.
+      const res = await fetch('/api/solar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           property_type: propertyType,
           power_load_appliances: appliances,
           recommended_kva: recommendation.kva,
           guest_info: { name, email, phone, delivery_address: deliveryAddress },
-          current_status: 'lead_received',
-        })
-        .select()
-        .single();
-
-      if (sbError) throw sbError;
-
-      // Log Status History
-      await supabase.from('status_audit_logs').insert({
-        entity_id: data.id,
-        entity_type: 'solar',
-        status: 'lead_received',
-        notes: `Solar survey request logged for a ${propertyType} property. Recommended capacity: ${recommendation.kva}.`,
+        }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not submit your solar request.');
 
-      setSubmittedProject(projectNumber);
+      setSubmittedProject(data.project_number as string);
     } catch (err: any) {
       console.error('Error submitting solar project:', err);
-      // Mock successful submission for offline/development test
-      const year = new Date().getFullYear();
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      setSubmittedProject(`SOL-${year}-${rand}`);
+      setError(err?.message || 'Something went wrong while saving your request. Please try again.');
     } finally {
       setLoading(false);
     }

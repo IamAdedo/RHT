@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { eq } from 'drizzle-orm';
+import { getDb, orders, repairTickets, solarProjects, statusAuditLogs } from '@riva/db';
+import { serializeAuditLog, serializeOrder, serializeRepair, serializeSolar } from '@/lib/serializers';
 
+/**
+ * GET /api/track?id=ORD-...&phone=...
+ * Universal lookup across orders, repairs and solar projects. The phone number
+ * stored in `guest_info` must match before any details are returned.
+ */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -11,66 +18,55 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Tracking ID and Phone Number are required' }, { status: 400 });
     }
 
-    let entityType: 'order' | 'repair' | 'solar' = 'order';
-    let dbTable = 'orders';
-    let idColumn = 'tracking_number';
+    const db = getDb();
+    let entityType: 'order' | 'repair' | 'solar';
+    let record: ReturnType<typeof serializeOrder | typeof serializeRepair | typeof serializeSolar> | null = null;
 
     if (trackingId.startsWith('ORD-')) {
       entityType = 'order';
-      dbTable = 'orders';
-      idColumn = 'tracking_number';
+      const [row] = await db.select().from(orders).where(eq(orders.trackingNumber, trackingId)).limit(1);
+      if (row) record = serializeOrder(row);
     } else if (trackingId.startsWith('REP-')) {
       entityType = 'repair';
-      dbTable = 'repair_tickets';
-      idColumn = 'ticket_number';
+      const [row] = await db.select().from(repairTickets).where(eq(repairTickets.ticketNumber, trackingId)).limit(1);
+      if (row) record = serializeRepair(row);
     } else if (trackingId.startsWith('SOL-')) {
       entityType = 'solar';
-      dbTable = 'solar_projects';
-      idColumn = 'project_number';
+      const [row] = await db.select().from(solarProjects).where(eq(solarProjects.projectNumber, trackingId)).limit(1);
+      if (row) record = serializeSolar(row);
     } else {
-      return NextResponse.json({ error: 'Invalid Tracking ID format. Must start with ORD-, REP-, or SOL-' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid Tracking ID format. Must start with ORD-, REP-, or SOL-' },
+        { status: 400 }
+      );
     }
 
-    // Query database with admin client to bypass RLS, checking details
-    const { data: record, error: fetchError } = await supabaseAdmin
-      .from(dbTable)
-      .select('*')
-      .eq(idColumn, trackingId)
-      .single();
-
-    if (fetchError || !record) {
+    if (!record) {
       console.warn(`Tracking lookup failed for ID ${trackingId}`);
       return NextResponse.json({ error: 'Record not found. Check your Ticket ID.' }, { status: 404 });
     }
 
-    // Verify Phone Number Match inside JSONB guest_info
-    const guestInfo = record.guest_info || {};
+    // Verify the phone number inside guest_info (last 10 digits compared).
+    const guestInfo = (record.guest_info as { phone?: string } | null) || {};
     const recordedPhone = guestInfo.phone || '';
-
-    // Standardize phone numbers to match (removing lead 0 or country code for similarity)
     const cleanPhone = (p: string) => p.replace(/[^0-9]/g, '').slice(-10);
 
     if (!recordedPhone || cleanPhone(recordedPhone) !== cleanPhone(phone)) {
-      console.warn(`Phone number verification failed for tracking ID ${trackingId}. Inputs: ${phone}, Records: ${recordedPhone}`);
+      console.warn(`Phone number verification failed for tracking ID ${trackingId}.`);
       return NextResponse.json({ error: 'Unauthorized. Phone number does not match this tracking ID.' }, { status: 401 });
     }
 
-    // Fetch Audit history logs
-    const { data: logs, error: logsError } = await supabaseAdmin
-      .from('status_audit_logs')
-      .select('*')
-      .eq('entity_id', record.id)
-      .order('created_at', { ascending: true });
-
-    if (logsError) {
-      console.error('Audit logs query error:', logsError);
-    }
+    const logs = await db
+      .select()
+      .from(statusAuditLogs)
+      .where(eq(statusAuditLogs.entityId, record.id as string))
+      .orderBy(statusAuditLogs.createdAt);
 
     return NextResponse.json({
       success: true,
       entityType,
       entity: record,
-      timeline: logs || [],
+      timeline: logs.map(serializeAuditLog),
     });
   } catch (err: any) {
     console.error('Tracking API internal error:', err);

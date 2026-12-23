@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, RefreshCw, AlertCircle, Mail, Lock, User, Phone, MailCheck } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { UserPlus, RefreshCw, AlertCircle, Mail, Lock, User, Phone } from 'lucide-react';
+import { authClient } from '@/lib/auth-client';
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -26,7 +26,6 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [checkEmail, setCheckEmail] = useState(false);
   const [redirectTo, setRedirectTo] = useState('/account');
 
   useEffect(() => {
@@ -47,27 +46,18 @@ export default function SignupPage() {
     try {
       setLoading(true);
       setError(null);
-      // full_name + phone_number are read by the DB trigger (handle_new_user)
-      // to populate the profiles row — do not insert into profiles manually.
-      const { data, error: sbError } = await supabase.auth.signUp({
+      // Better Auth stores the user (and the extra phoneNumber field) in the
+      // Neon `user` table and signs them in immediately.
+      const { error: authError } = await authClient.signUp.email({
         email,
         password,
-        options: {
-          data: { full_name: fullName, phone_number: phone },
-          emailRedirectTo: `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(redirectTo)}`,
-        },
+        name: fullName,
+        phoneNumber: phone,
+        callbackURL: redirectTo,
       });
-      if (sbError) throw sbError;
-
-      if (data.session) {
-        // Email confirmation disabled → already signed in.
-        router.push(redirectTo);
-        router.refresh();
-      } else {
-        // Confirmation required → prompt the user to verify their email.
-        setCheckEmail(true);
-        setLoading(false);
-      }
+      if (authError) throw new Error(authError.message || 'Unable to create your account.');
+      router.push(redirectTo);
+      router.refresh();
     } catch (err: any) {
       setError(err?.message || 'Unable to create your account. Please try again.');
       setLoading(false);
@@ -78,40 +68,16 @@ export default function SignupPage() {
     try {
       setGoogleLoading(true);
       setError(null);
-      const callback = `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(redirectTo)}`;
-      const { error: sbError } = await supabase.auth.signInWithOAuth({
+      const { error: authError } = await authClient.signIn.social({
         provider: 'google',
-        options: { redirectTo: callback },
+        callbackURL: redirectTo,
       });
-      if (sbError) throw sbError;
+      if (authError) throw new Error(authError.message || 'Google sign-up is unavailable right now.');
     } catch (err: any) {
       setError(err?.message || 'Google sign-up is unavailable right now.');
       setGoogleLoading(false);
     }
   };
-
-  if (checkEmail) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-16 sm:px-6">
-        <div className="glass-panel p-8 rounded-2xl border border-emerald-500/20 text-center space-y-5">
-          <div className="w-16 h-16 bg-emerald-500/10 rounded-full border border-emerald-500/20 flex items-center justify-center mx-auto">
-            <MailCheck className="w-8 h-8 text-emerald-400" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-200">Confirm your email</h1>
-          <p className="text-sm text-slate-400">
-            We&apos;ve sent a confirmation link to <span className="text-slate-200 font-semibold">{email}</span>.
-            Click it to activate your account, then sign in.
-          </p>
-          <Link
-            href="/login"
-            className="inline-flex px-5 py-2.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 font-semibold text-white transition-all text-sm"
-          >
-            Go to Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-16 sm:px-6">

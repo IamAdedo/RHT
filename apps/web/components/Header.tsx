@@ -5,27 +5,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShoppingCart, Laptop, ShieldAlert, Cpu, Sun, UserCircle, LogIn } from 'lucide-react';
 import { useCartStore } from '@/lib/store/cartStore';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 export default function Header() {
   const pathname = usePathname();
   const cartItems = useCartStore((state) => state.items);
   const [mounted, setMounted] = useState(false);
-  const [isAuthed, setIsAuthed] = useState(false);
 
-  // Prevent hydration mismatch + track the auth session for the account entry point.
+  // Better Auth session hook (cookie-based, same origin).
+  const { data: session } = authClient.useSession();
+  const isAuthed = !!session?.user;
+
+  // Prevent hydration mismatch on the auth/cart widgets.
   useEffect(() => {
     setMounted(true);
-
-    supabase.auth.getUser().then(({ data }) => setIsAuthed(!!data.user));
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAuthed(!!session?.user);
-    });
-
-    return () => subscription.unsubscribe();
   }, []);
 
   const totalCartItems = cartItems.reduce((acc, item) => acc + item.quantity, 0);

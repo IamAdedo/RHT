@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cpu, Search, SlidersHorizontal, AlertCircle, RefreshCw } from 'lucide-react';
 import ProductCard, { Product } from '@/components/ProductCard';
-import { supabase } from '@/lib/supabase';
 import { ConditionType } from '@/components/ConditionBadge';
 import { DEPARTMENTS, DepartmentSlug, departmentOf } from '@/lib/siteConfig';
 
@@ -101,17 +100,14 @@ export default function ShopPage() {
     async function loadProducts() {
       try {
         setLoading(true);
-        const { data, error: sbError } = await supabase
-          .from('products')
-          .select('*')
-          .eq('is_active', true);
-
-        if (sbError) throw sbError;
+        const res = await fetch('/api/products');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load products');
 
         if (data && data.length > 0) {
           setProducts(data as Product[]);
         } else {
-          // If Supabase table is empty or doesn't exist yet, load backup
+          // If the catalog table is empty, load the demo backup
           setProducts(BACKUP_PRODUCTS);
         }
       } catch (err: any) {

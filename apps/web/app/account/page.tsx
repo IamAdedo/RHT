@@ -1,38 +1,53 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { desc, eq } from 'drizzle-orm';
 import { Package, Wrench, Sun, ArrowRight, Inbox } from 'lucide-react';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getDb, orders as ordersTable, repairTickets, solarProjects } from '@riva/db';
+import { auth } from '@/lib/auth';
 import { formatDate, prettifyStatus, statusTone } from '@/lib/format';
 
 export default async function AccountOverviewPage() {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const session = await auth.api.getSession({ headers: await headers() });
   // Layout already guards this, but keep the type-narrowing tidy.
-  if (!user) return null;
+  if (!session?.user) return null;
+  const userId = session.user.id;
 
-  // RLS scopes each table to the current user; the explicit filter is belt-and-braces.
-  const [ordersRes, repairsRes, solarRes] = await Promise.all([
-    supabase
-      .from('orders')
-      .select('id, tracking_number, total_amount, current_status, created_at')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('repair_tickets')
-      .select('id, ticket_number, device_model, current_status, created_at')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('solar_projects')
-      .select('id, project_number, property_type, current_status, created_at')
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false }),
+  const db = getDb();
+  const [orders, repairs, solar] = await Promise.all([
+    db
+      .select({
+        id: ordersTable.id,
+        tracking_number: ordersTable.trackingNumber,
+        total_amount: ordersTable.totalAmount,
+        current_status: ordersTable.currentStatus,
+        created_at: ordersTable.createdAt,
+      })
+      .from(ordersTable)
+      .where(eq(ordersTable.customerId, userId))
+      .orderBy(desc(ordersTable.createdAt)),
+    db
+      .select({
+        id: repairTickets.id,
+        ticket_number: repairTickets.ticketNumber,
+        device_model: repairTickets.deviceModel,
+        current_status: repairTickets.currentStatus,
+        created_at: repairTickets.createdAt,
+      })
+      .from(repairTickets)
+      .where(eq(repairTickets.customerId, userId))
+      .orderBy(desc(repairTickets.createdAt)),
+    db
+      .select({
+        id: solarProjects.id,
+        project_number: solarProjects.projectNumber,
+        property_type: solarProjects.propertyType,
+        current_status: solarProjects.currentStatus,
+        created_at: solarProjects.createdAt,
+      })
+      .from(solarProjects)
+      .where(eq(solarProjects.customerId, userId))
+      .orderBy(desc(solarProjects.createdAt)),
   ]);
-
-  const orders = ordersRes.data ?? [];
-  const repairs = repairsRes.data ?? [];
-  const solar = solarRes.data ?? [];
 
   const stats = [
     { label: 'Orders', count: orders.length, icon: Package, href: '/account/orders' },
@@ -41,14 +56,14 @@ export default async function AccountOverviewPage() {
   ];
 
   // Merge the three most-recent streams into one activity feed.
-  type Activity = { id: string; ref: string; type: string; status: string; created_at: string; href: string };
+  type Activity = { id: string; ref: string; type: string; status: string; created_at: string | Date; href: string };
   const activity: Activity[] = [
     ...orders.map((o) => ({
       id: o.id,
       ref: o.tracking_number as string,
       type: 'Order',
       status: o.current_status as string,
-      created_at: o.created_at as string,
+      created_at: o.created_at ?? new Date(0),
       href: '/account/orders',
     })),
     ...repairs.map((r) => ({
@@ -56,7 +71,7 @@ export default async function AccountOverviewPage() {
       ref: r.ticket_number as string,
       type: 'Repair',
       status: r.current_status as string,
-      created_at: r.created_at as string,
+      created_at: r.created_at ?? new Date(0),
       href: '/account/bookings',
     })),
     ...solar.map((s) => ({
@@ -64,7 +79,7 @@ export default async function AccountOverviewPage() {
       ref: s.project_number as string,
       type: 'Solar',
       status: s.current_status as string,
-      created_at: s.created_at as string,
+      created_at: s.created_at ?? new Date(0),
       href: '/account/bookings',
     })),
   ]
