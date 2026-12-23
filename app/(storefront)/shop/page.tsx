@@ -163,7 +163,7 @@ export default function ShopPage() {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12 sm:px-6 lg:px-8 space-y-8">
+    <div className="px-4 py-12 sm:px-6 lg:px-8 space-y-8">
       {/* Page Title */}
       <div className="space-y-4">
         <div>

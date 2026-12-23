@@ -112,7 +112,7 @@ export default function Home() {
       </section>
 
       {/* Services Grid Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="px-4 sm:px-6 lg:px-8">
         <div className="text-center space-y-2 mb-12">
           <h2 className="text-2xl sm:text-4xl font-bold">What We Offer</h2>
           <p className="text-slate-400 max-w-lg mx-auto text-sm sm:text-base">
@@ -184,7 +184,7 @@ export default function Home() {
       </section>
 
       {/* Featured Deals Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between mb-8 gap-4">
           <div>
             <span className="text-xs font-bold uppercase text-indigo-400 tracking-wider">Hot Deals</span>
@@ -207,7 +207,7 @@ export default function Home() {
       </section>
 
       {/* Quality Guarantees */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="px-4 sm:px-6 lg:px-8">
         <div className="glass-panel rounded-2xl p-8 sm:p-12 border border-slate-800/80 bg-gradient-to-r from-slate-900/60 to-indigo-950/20">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="space-y-2">

@@ -235,7 +235,7 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12 sm:px-6 lg:px-8 space-y-8">
+    <div className="px-4 py-12 sm:px-6 lg:px-8 space-y-8">
       {/* Script loading Paystack */}
       <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
 

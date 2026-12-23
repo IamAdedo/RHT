@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShoppingCart, Eye, ArrowRight } from 'lucide-react';
+import { ShoppingCart } from 'lucide-react';
 import ConditionBadge, { ConditionType } from './ConditionBadge';
 import { useCartStore } from '@/lib/store/cartStore';
 
@@ -49,7 +49,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <div className="glass-card flex flex-col justify-between h-full rounded-xl overflow-hidden group">
+    <div className="glass-card flex flex-col justify-between h-full rounded-xl overflow-hidden group relative">
       {/* Product Image and Condition Badge */}
       <div className="relative aspect-video w-full bg-slate-900 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -78,7 +78,10 @@ export default function ProductCard({ product }: ProductCardProps) {
             {product.category}
           </span>
           <h3 className="font-semibold text-base text-slate-200 mt-1 line-clamp-1 group-hover:text-indigo-400 transition-colors">
-            {product.title}
+            {/* Stretched link: makes the entire card navigate to the detail page. */}
+            <Link href={`/shop/${product.slug}`} className="after:absolute after:inset-0 after:content-['']">
+              {product.title}
+            </Link>
           </h3>
 
           {/* Quick Specs */}
@@ -110,19 +113,12 @@ export default function ProductCard({ product }: ProductCardProps) {
             <span className="font-bold text-lg text-indigo-400">{formatPrice(product.price)}</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/shop/${product.slug}`}
-              className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-850 text-slate-400 hover:text-slate-200 transition-all"
-              title="View details"
-            >
-              <Eye className="w-4 h-4" />
-            </Link>
-
+          {/* z-10 keeps Add-to-cart clickable above the card's stretched link. */}
+          <div className="relative z-10 flex items-center gap-2">
             <button
               onClick={handleAddToCart}
               disabled={!hasStock}
-              className={`flex items-center justify-center p-2 rounded-lg transition-all ${
+              className={`flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg transition-all text-sm font-semibold ${
                 hasStock
                   ? 'bg-indigo-500 hover:bg-indigo-600 text-white shadow-lg hover:shadow-indigo-500/20'
                   : 'bg-slate-800 text-slate-600 border border-slate-900 cursor-not-allowed'
@@ -130,6 +126,7 @@ export default function ProductCard({ product }: ProductCardProps) {
               title="Add to cart"
             >
               <ShoppingCart className="w-4 h-4" />
+              <span className="hidden sm:inline">Add</span>
             </button>
           </div>
         </div>

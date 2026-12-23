@@ -1,32 +1,33 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { createServerSupabase } from '@/lib/supabase/server';
 
-import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { RefreshCw, ArrowRight } from 'lucide-react';
+/**
+ * Admin landing: send each staff member to their default console.
+ * The admin layout already guarantees a signed-in, active, non-customer user.
+ */
+export default async function AdminIndex() {
+  const supabase = await createServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-export default function AdminPage() {
-  const router = useRouter();
+  if (!user) {
+    redirect('/login?redirect=/admin');
+  }
 
-  useEffect(() => {
-    const savedRole = localStorage.getItem('riva_simulated_role');
-    if (savedRole) {
-      if (savedRole === 'super_admin' || savedRole === 'sales_manager') {
-        router.push('/admin/dashboard');
-      } else if (savedRole === 'repair_tech') {
-        router.push('/admin/repairs');
-      } else if (savedRole === 'solar_manager') {
-        router.push('/admin/solar');
-      }
-    }
-  }, [router]);
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
 
-  return (
-    <div className="glass-panel p-8 rounded-xl border border-slate-800 text-center space-y-4">
-      <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin mx-auto" />
-      <h3 className="text-lg font-bold text-slate-200">Entering Staff Workspace</h3>
-      <p className="text-slate-400 text-xs">
-        Select your simulated access level in the control panel to display the dashboard.
-      </p>
-    </div>
-  );
+  switch (profile?.role) {
+    case 'repair_tech':
+      redirect('/admin/repairs');
+    case 'solar_manager':
+      redirect('/admin/solar');
+    default:
+      // super_admin, admin, sales_manager
+      redirect('/admin/dashboard');
+  }
 }

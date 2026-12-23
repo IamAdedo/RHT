@@ -30,7 +30,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
   const displayName = profile?.full_name || user.email?.split('@')[0] || 'there';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10 sm:px-6 lg:px-8">
+    <div className="px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8">
         <span className="text-xs font-bold uppercase text-indigo-400 tracking-wider">My Account</span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-100 mt-1">

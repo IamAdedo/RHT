@@ -157,7 +157,7 @@ export default function SolarPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-12 sm:px-6 lg:px-8 space-y-12">
+    <div className="px-4 py-12 sm:px-6 lg:px-8 space-y-12">
       {/* Header */}
       <div className="max-w-2xl">
         <span className="text-xs font-bold uppercase text-amber-400 tracking-wider">Renewable Power Systems</span>

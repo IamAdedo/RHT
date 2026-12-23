@@ -44,7 +44,7 @@ export const siteConfig = {
     street: 'Ibrahim Taiwo Road',
     locality: 'Ilorin',
     region: 'Kwara State',
-    postalCode: '240101',
+    postalCode: '240241',
     country: 'NG',
     countryName: 'Nigeria',
     /** Approximate Ilorin city-centre coordinates — refine to the real shop. */

@@ -6,8 +6,10 @@ import { NextResponse, type NextRequest } from 'next/server';
  * Two jobs on every matched request:
  *   1. Refresh the Supabase auth session and write the rotated cookies onto the
  *      response so server components see a valid session.
- *   2. Gate the customer account area: unauthenticated visitors to `/account*`
- *      are redirected to `/login?redirect=<path>`.
+ *   2. Gate the protected areas: unauthenticated visitors to `/account*` and
+ *      `/admin*` are redirected to `/login?redirect=<path>`. Role and active-status
+ *      checks are NOT done here (they'd need a DB call per request) — they're
+ *      enforced in the admin server layout and at login.
  *
  * Cookie handling follows the @supabase/ssr pattern: mirror cookies onto both the
  * request (for any downstream read this pass) and a freshly-created response.
@@ -41,11 +43,14 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && request.nextUrl.pathname.startsWith('/account')) {
+  const { pathname } = request.nextUrl;
+  const isProtected = pathname.startsWith('/account') || pathname.startsWith('/admin');
+
+  if (!user && isProtected) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = '/login';
     redirectUrl.search = '';
-    redirectUrl.searchParams.set('redirect', request.nextUrl.pathname);
+    redirectUrl.searchParams.set('redirect', pathname);
 
     const redirect = NextResponse.redirect(redirectUrl);
     // Carry any refreshed session cookies onto the redirect response.
