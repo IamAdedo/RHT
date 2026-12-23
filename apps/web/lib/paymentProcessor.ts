@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb, orders, products, statusAuditLogs } from '@riva/db';
+import { generatePickupPin, generateReceiptCode, signReceiptPayload } from './receipts';
 
 /**
  * Fulfill a verified payment: mark the order paid, write the audit trail and
@@ -28,10 +29,29 @@ export async function processSuccessfulPayment(trackingNumber: string, paymentRe
     return { success: true, message: 'Already processed' };
   }
 
-  // Atomic guard: only transition if still pending_payment.
+  // Atomic guard: only transition if still pending_payment. The same UPDATE
+  // mints the signed receipt, pickup PIN and settlement timestamp.
+  const receiptCode = generateReceiptCode();
+  const pickupPin = generatePickupPin();
+  const paidAt = new Date();
+  const receiptHash = signReceiptPayload({
+    trackingNumber,
+    totalAmount: order.totalAmount,
+    paymentReference,
+    paidAt,
+    receiptCode,
+  });
+
   const [updated] = await db
     .update(orders)
-    .set({ currentStatus: 'payment_verified', paymentReference })
+    .set({
+      currentStatus: 'payment_verified',
+      paymentReference,
+      receiptCode,
+      pickupPin,
+      paidAt,
+      receiptHash,
+    })
     .where(and(eq(orders.id, order.id), eq(orders.currentStatus, 'pending_payment')))
     .returning({ id: orders.id });
 
@@ -43,7 +63,7 @@ export async function processSuccessfulPayment(trackingNumber: string, paymentRe
     entityId: order.id,
     entityType: 'order',
     status: 'payment_verified',
-    notes: `Payment verified successfully via webhook gateway. Reference ID: ${paymentReference}. Product stock decremented.`,
+    notes: `Payment verified via webhook gateway. Reference: ${paymentReference}. Receipt ${receiptCode} sealed; pickup PIN issued.`,
   });
 
   // Decrement inventory for each item (atomic SQL, clamped at zero).

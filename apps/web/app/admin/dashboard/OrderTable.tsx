@@ -12,6 +12,7 @@ export interface AdminOrder {
   payment_reference: string | null;
   fulfillment_type: string;
   current_status: string;
+  receipt_code?: string | null;
   guest_info?: {
     name?: string;
     email?: string;
@@ -36,6 +37,9 @@ export default function OrderTable({ initialOrders }: { initialOrders: AdminOrde
   const [statusFilter, setStatusFilter] = useState('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pins, setPins] = useState<Record<string, string>>({});
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -78,6 +82,35 @@ export default function OrderTable({ initialOrders }: { initialOrders: AdminOrde
     }
   };
 
+  const handleConfirmPickup = async (order: AdminOrder) => {
+    const pin = (pins[order.id] ?? '').trim();
+    if (!/^\d{4}$/.test(pin)) {
+      setError('Enter the buyer’s 4-digit pickup PIN.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setConfirmingId(order.id);
+    try {
+      const res = await fetch('/api/orders/confirm-pickup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: order.id, pin }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to confirm hand-over');
+      setOrders((prev) =>
+        prev.map((o) => (o.id === order.id ? { ...o, current_status: 'completed' } : o))
+      );
+      setPins((prev) => ({ ...prev, [order.id]: '' }));
+      setNotice(`Order ${order.tracking_number} handed over and completed.`);
+    } catch (err: any) {
+      setError(err?.message || 'Could not confirm the hand-over.');
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   return (
     <div className="glass-panel rounded-xl border border-slate-800 overflow-hidden">
       <div className="p-4 border-b border-slate-800 flex flex-col sm:flex-row gap-3 sm:items-center justify-between bg-slate-900/40">
@@ -104,6 +137,13 @@ export default function OrderTable({ initialOrders }: { initialOrders: AdminOrde
           ))}
         </select>
       </div>
+
+      {notice && (
+        <div className="flex items-center gap-2 px-4 py-2.5 text-xs text-emerald-400 bg-emerald-500/10 border-b border-emerald-500/20">
+          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+          {notice}
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 px-4 py-2.5 text-xs text-rose-400 bg-rose-500/10 border-b border-rose-500/20">
@@ -196,6 +236,31 @@ export default function OrderTable({ initialOrders }: { initialOrders: AdminOrde
                             </option>
                           ))}
                         </select>
+
+                        {order.receipt_code && order.current_status !== 'completed' && (
+                          <div className="flex items-center gap-1 pt-0.5">
+                            <input
+                              value={pins[order.id] ?? ''}
+                              onChange={(e) =>
+                                setPins((prev) => ({
+                                  ...prev,
+                                  [order.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                                }))
+                              }
+                              placeholder="PIN"
+                              inputMode="numeric"
+                              maxLength={4}
+                              className="w-16 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-200 tracking-widest focus:outline-none focus:border-emerald-500"
+                            />
+                            <button
+                              onClick={() => handleConfirmPickup(order)}
+                              disabled={confirmingId === order.id}
+                              className="px-2 py-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50"
+                            >
+                              {confirmingId === order.id ? '...' : 'Hand over'}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </td>

@@ -61,6 +61,8 @@ export function serializeOrder(o: Order) {
     payment_reference: o.paymentReference,
     fulfillment_type: o.fulfillmentType,
     current_status: o.currentStatus,
+    receipt_code: o.receiptCode,
+    paid_at: o.paidAt,
     created_at: o.createdAt,
   };
 }

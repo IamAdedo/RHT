@@ -167,6 +167,11 @@ export const orders = pgTable(
     paymentReference: text('payment_reference').unique(),
     fulfillmentType: text('fulfillment_type').notNull(), // 'delivery' | 'in_store_pickup'
     currentStatus: orderStatusEnum('current_status').default('pending_payment').notNull(),
+    // Receipt + hand-over proof, minted when a verified payment settles.
+    receiptCode: varchar('receipt_code', { length: 24 }).unique(),
+    receiptHash: varchar('receipt_hash', { length: 64 }),
+    pickupPin: varchar('pickup_pin', { length: 4 }),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [index('idx_orders_customer_id').on(table.customerId)]
