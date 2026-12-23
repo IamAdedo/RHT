@@ -77,12 +77,15 @@ export async function POST(request: NextRequest) {
         }
 
         const db = getDb();
-        const { error } = await db
+        const updated = await db
           .update(user)
           .set({ role })
-          .where(eq(user.id, userId));
+          .where(eq(user.id, userId))
+          .returning({ id: user.id });
 
-        // drizzle-orm doesn't throw on no-match; check via select if needed
+        if (updated.length === 0) {
+          return NextResponse.json({ error: 'User not found.' }, { status: 404 });
+        }
         return NextResponse.json({ ok: true });
       }
 
