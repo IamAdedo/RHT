@@ -1,10 +1,10 @@
 # RIVA HNTR Technologies
 
+![RIVA HNTR Technologies homepage](docs/homepage.png)
+
 A premium, hybrid Next.js web platform for **RIVA HNTR Technologies**, a laptop retail & services business based in **Ilorin, Kwara State, Nigeria**. It combines **e-commerce** (new and used laptops, computer accessories, and solar equipment), **lead generation** for solar installations and laptop repairs, a **universal public tracking hub**, and a **role-based access control (RBAC) admin suite** — all on a comprehensive SEO foundation.
 
 The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via Drizzle ORM) and **Better Auth**, and it deploys to both **Vercel** and **Netlify** sharing the same database.
-
-![RIVA HNTR Technologies homepage](docs/homepage.png)
 
 ---
 
