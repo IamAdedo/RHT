@@ -3,6 +3,9 @@
 [build]
   command = "pnpm build"
   publish = ".next"
+  # Always build: the default monorepo filter cancels pushes that only touch
+  # files outside apps/web (e.g. README/docs) and marks the deploy as errored.
+  ignore = "false"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
