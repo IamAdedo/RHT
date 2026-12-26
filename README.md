@@ -6,7 +6,6 @@ A premium, hybrid Next.js web platform for **RIVA HNTR Technologies**, a laptop 
 
 The codebase is a **pnpm + Turborepo monorepo** backed by **Neon Postgres** (via Drizzle ORM) and **Better Auth**, and it deploys to both **Vercel** and **Netlify** sharing the same database.
 
----
 
 ## Repository layout
 
